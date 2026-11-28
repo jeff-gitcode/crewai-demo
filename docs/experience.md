@@ -24,3 +24,12 @@
 - Do not claim repository creation, project creation, visibility changes, view conversion, repository linking, or backlog additions until command output confirms success.
 - Report partial failures explicitly: for example, distinguish successful project creation from a missing repository or an unsupported GraphQL field operation.
 - Repeatable workflows should become user-level skills. A skill should capture triggering phrases, required permissions, idempotent setup steps, GraphQL/CLI fallbacks, verification criteria, and destructive-action guardrails.
+
+## SDLC POC Lessons
+
+- Confirm scope, persistence, acceptance criteria, and approval gates before implementation. A local in-memory POC does not imply a production deployment, and its data loss on restart must be explicit.
+- Distinguish passing local tests from a verified GitHub Actions run. Inspect CI annotations even on successful runs and report pre-existing or nonblocking warnings accurately.
+- A skill can update an explicitly selected Kanban item while it runs, but a manual card move does not trigger an agent without separate, verified automation. Ticket creation, project linkage, and consequential GitHub actions require their respective authorization.
+- A local POC can be accepted without deployment when its selected stages and acceptance criteria are satisfied. Record the user's explicit acceptance; tests, CI, review, and merge do not themselves imply acceptance.
+- Check the requested port before starting a local service. Never stop an unrelated process to free it; choose an available port when permitted, verify readiness and smoke tests, and report the actual URL.
+- Preserve unrelated worktree changes when committing. Review and stage only the intended files or hunks, verify the pushed commit and CI, and keep the checkpoint consistent with observed evidence.

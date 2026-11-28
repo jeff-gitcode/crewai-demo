@@ -5,13 +5,13 @@ description: Use when Jeff asks to explore or reverse-engineer a repository, exp
 
 # Jeff Code Exploration Skill
 
-Investigate the repository as a senior engineer. Use code intelligence before broad file scans, combine static structure with repository evolution, and continue until the requested behavior is explained or the evidence stops short.
+Investigate the repository as a senior engineer. Use available code intelligence before broad file scans, combine static structure with repository evolution, and continue until the requested behavior is explained or the evidence stops short. If CodeGraph is unavailable, use available symbol search or targeted file searches and direct reads to trace relationships; do not claim a CodeGraph-derived call graph.
 
 For discovery, planning, specification, migration, or RFC requests, ground every conclusion in the repository:
 
 ```text
 Question
-  -> CodeGraph discovery
+  -> CodeGraph discovery or targeted source search
   -> Knowledge graph: entry points, call graph, dependencies, data flow
   -> GitNexus or native Git/GitHub context
   -> OpenSpec/current or target specification
@@ -27,7 +27,7 @@ Do not generate implementation plans from assumptions. Reverse-engineer and spec
 
 Use for questions such as “how does login work?”, “where is X implemented?”, or “what happens when Y is called?”
 
-1. Search for feature keywords with `codegraph-codegraph_explore`.
+1. Search for feature keywords with `codegraph-codegraph_explore` when available; otherwise use targeted source searches.
 2. Identify entry points, major functions/classes, and boundary services.
 3. Trace callers, callees, dependencies, and data flow.
 4. Compare only the relevant source files and existing tests.
@@ -49,7 +49,7 @@ Use for bugs, errors, incidents, regressions, or unexpected behavior.
 
 1. **Locate the failure point**
    - Use the error, stack trace, log, endpoint, or user-described symptom.
-   - Search the relevant symbols and call paths with CodeGraph.
+   - Search the relevant symbols and call paths with CodeGraph or targeted source searches.
 
 2. **Trace the call chain**
    - Identify the caller, callee, repository/service boundary, dependency, and data transformation.
@@ -101,7 +101,7 @@ Return:
 
 Use for `/spec-current <feature>` or requests to document exactly what exists today.
 
-1. Use CodeGraph to find feature symbols, entry points, dependencies, external services, and data flow.
+1. Use CodeGraph or targeted source searches to find feature symbols, entry points, dependencies, external services, and data flow.
 2. Use Git history to identify major refactors, ownership, origin pull requests, and recent relevant changes.
 3. Produce `current-state-spec.md` or a named equivalent.
 4. Document architecture, business flow, components, functional behavior, non-functional constraints, technical debt, risks, and unknowns.
@@ -216,6 +216,7 @@ Before concluding an investigation:
 ## Tool workflow
 
 - Prefer `codegraph-codegraph_explore` for symbol relationships and repository structure.
+- If CodeGraph is unavailable, use available code intelligence, then targeted file searches and reads; report the limitation when it affects confidence.
 - Use targeted `rg`, `glob`, and file views to read only evidence files.
 - Use `git --no-pager` commands for blame and history; use `gh` for pull-request or commit context.
 - Do not scan or read the whole repository before identifying a likely entry point.

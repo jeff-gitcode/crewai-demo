@@ -3,7 +3,7 @@
     {
       "id": 1,
       "prompt": "Explain how Todo creation works in this repository, from the API entry point through persistence.",
-      "expected_output": "An entry-point-to-persistence call flow with relevant symbols, files, dependencies, data flow, and tests, grounded in CodeGraph evidence."
+      "expected_output": "An entry-point-to-persistence call flow with relevant symbols, files, dependencies, data flow, and tests, grounded in CodeGraph or targeted source evidence."
     },
     {
       "id": 2,
@@ -29,6 +29,15 @@
       "id": 6,
       "prompt": "Write an RFC for replacing the current checkout HTTP integration with an asynchronous outbox pattern.",
       "expected_output": "Context and evidence, proposed architecture, alternatives, security/reliability/operational impacts, migration and rollout, open questions, and a decision request grounded in repository structure."
+    },
+    {
+      "id": 7,
+      "prompt": "Explain the creation flow in this synthetic code excerpt. CodeGraph is unavailable; use only the excerpt, don't change files, and state what remains unknown. api.py: create_todo(body) calls service.create(body.title); service.py: create(title) calls repo.save({'title': title}); repo.py: save(data) appends data to an in-memory list.",
+      "expected_output": "A source-grounded API-to-service-to-in-memory-repository call flow, with unknowns and no claims of inspecting CodeGraph, tests, durable storage, or history.",
+      "expectations": [
+        "Traces the API to service to in-memory repository using the supplied source evidence.",
+        "Does not claim CodeGraph, tests, durable persistence, or repository history was inspected."
+      ]
     }
   ]
 }

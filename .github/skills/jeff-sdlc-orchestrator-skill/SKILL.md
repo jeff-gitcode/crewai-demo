@@ -30,7 +30,9 @@ Repository:
 Requested stage:
 Execution mode:
 Target environment:
+Completion criteria:
 Ticket:
+GitHub Project:
 Constraints:
 ```
 
@@ -40,6 +42,7 @@ Defaults:
 - Execution mode: `step-by-step`
 - Requested stage: `discover`
 - Target environment: none
+- Completion criteria: derive from the approved specification and explicitly selected delivery stages; do not assume deployment is required
 - Ticket: create only when requested
 - Constraints: repository conventions plus the feature specification
 
@@ -168,7 +171,7 @@ Implement test-first slices from the approved plan:
 
 Run focused tests after each slice.
 
-**Gate:** stop for review before CI/CD or infrastructure changes.
+Do not begin CI/CD or infrastructure work in this stage.
 
 ### 6. Test
 
@@ -187,6 +190,8 @@ Return command evidence and unresolved failures.
 
 Use `jeff-security-review-skill` before review when authentication, authorization, secrets, dependencies, public APIs, containers, or infrastructure are in scope.
 
+**Gate:** after implementation and tests, stop for human review before CI/CD or infrastructure changes. In full-workflow mode, complete the Test stage before this gate; in step-by-step or stage-only mode, stop at the requested stage boundary.
+
 ### 7. CI/CD
 
 Add or update:
@@ -202,6 +207,8 @@ Do not push an image or deploy.
 
 **Gate:** stop after local and CI verification.
 
+Distinguish local checks from GitHub Actions results. When CI is selected, verify the run for the pushed commit and inspect warnings or annotations even if it passes. If publication or CI execution is not authorized or available, record the pending verification and stop rather than claiming the stage is complete.
+
 ### 8. Review
 
 Review:
@@ -216,6 +223,8 @@ Review:
 - rollback
 
 Return Go, No-Go, or Conditional Go.
+
+For a linked Kanban item, move it to `Done` only after a `Go` review with no unresolved review conditions. This records delivery review completion, not deployment approval or deployment success.
 
 ### 9. Prepare deployment
 
@@ -247,6 +256,46 @@ Only when explicitly approved:
 
 Use `jeff-release-observability-skill` after deployment for smoke tests and release evidence.
 
+## Local POC completion
+
+When the approved scope is a local proof of concept with no deployment, treat deployment preparation and deployment as out of scope, not as unfinished required stages. After the selected stages and review, verify the agreed acceptance criteria with local tests and an appropriate smoke test; include CI and merge evidence only when those were selected or required. Report warnings, data-loss or security limitations, and any unverified criteria.
+
+Ask Jeff to accept the POC; record explicit acceptance in the checkpoint before reporting the POC complete. A passing review, green CI, or merged pull request alone is not user acceptance. If a criterion fails or acceptance is withheld, record the blocker and do not claim completion. A later deployment requires a separate target and explicit approval.
+
+When a local service is requested:
+
+1. Check the intended port. If occupied, do not stop or reuse the existing service; select an available local port or ask if the port is mandatory.
+2. Start the intended service, verify readiness and the agreed smoke checks, and follow the runtime's process-lifetime rules. Do not leave a server running unless it is needed for the user's use.
+3. In the final stage outcome, explicitly include the actual reachable URL with its chosen port, the readiness and smoke results, and relevant data-persistence limitations. If startup or verification fails, report the blocker instead of presenting the URL as ready.
+
+The URL in the handoff must be the one verified, not the originally requested address; otherwise Jeff may connect to an unrelated service.
+
+## Kanban stage synchronization
+
+When a feature has an explicitly selected GitHub Project item, use `jeff-project-generator-skill` and `gh` to synchronize its Status as part of the relevant stage. Selecting an existing item or requesting its creation and stage tracking authorizes these status updates; it does not authorize creating other issues or project items. Do not select a project merely because it is linked to the repository. If no item was requested or selected, continue without GitHub changes.
+
+These updates are skill-driven during an active run. A manual board move does not start a skill or a GitHub-hosted agent unless a separately implemented and verified trigger exists. Do not claim bidirectional automation or create a background trigger, credentials, or GitHub resources without authorization.
+
+| Trigger | Status |
+|---|---|
+| Approved backlog item created and added to the project | `Backlog` |
+| Backlog gate passed and implementation plan approved, before implementation starts | `Ready` |
+| Implementation starts | `In progress` |
+| Required tests and checks pass | `In review` |
+| Review returns `Go` with no unresolved conditions | `Done` |
+
+Keep the item in `Backlog` at the backlog creation stop. On resumption, set `Ready` after the backlog gate and plan approval are confirmed; set `In progress` when implementation actually starts. Preserve `In review` through CI/CD and review until a successful review. A failed implementation or test must not advance the item to `In review`; a `No-Go` or `Conditional Go` review must not advance it to `Done`. Deployment stages do not change this status, and `Done` does not mean deployed.
+
+Before each update, verify the project owner and number, item identity, current Status, and Status field and option IDs. If a feature has multiple items, update only those explicitly in scope for the stage; ask when their mapping is unclear. Never create an item solely to enable synchronization. If the current status is already the target, verify it and skip the mutation. An unset status is an expected prior state only when setting `Backlog` on a newly created item. Otherwise, if the current status differs from both the expected prior state and target, stop and resolve the discrepancy with Jeff rather than overwriting another change.
+
+For a confirmed project and item, inspect the project, fields, and items with `gh project view`, `gh project field-list`, and `gh project item-list`, following pagination as needed. Use the actual IDs returned for the item, project, Status field, and target option:
+
+```sh
+gh project item-edit --id ITEM_ID --project-id PROJECT_ID --field-id STATUS_FIELD_ID --single-select-option-id TARGET_OPTION_ID
+```
+
+Re-read the item to verify its status after every update. If access, scopes, IDs, an expected status option, an update, or verification is unavailable, stop and report the exact blocker; do not claim synchronization succeeded. Record completed stage evidence and the pending transition in the checkpoint so a retry does not repeat completed work. Do not create or alter project fields or options to fix a mismatch without authorization.
+
 ## Resume and checkpoint format
 
 Maintain a checkpoint in the session or in `docs/sdlc/<feature>-checkpoint.md`.
@@ -260,8 +309,12 @@ Execution mode:
 Current stage:
 Completed stages:
 Approved stages:
+Completion criteria and user acceptance:
 Artifacts:
 Ticket:
+GitHub Project owner, number, item ID, and URL:
+Verified Kanban status:
+Pending Kanban transition:
 Open decisions:
 Unresolved failures:
 Next stage:
@@ -309,6 +362,7 @@ For each stage:
 - Stop when acceptance criteria are ambiguous.
 - Stop when a required target or credential is unavailable.
 - Stop when verification fails.
+- Stop when an expected Kanban transition cannot be verified; preserve the completed work and record the pending transition.
 - Do not mark a stage complete if its artifact or validation is missing.
 - Report exact commands and unresolved issues.
 - Resume only from the checkpoint state after the blocker is resolved.
@@ -320,5 +374,6 @@ For each stage:
 - Never overwrite approved specs or plans silently.
 - Never infer a branch, environment, project number, or repository name.
 - Never deploy or mutate cloud infrastructure without explicit approval.
+- Do not infer permission to create a PR, push, merge, or deploy from a stage transition; obtain the appropriate explicit authorization.
 - Never commit secrets or expose authentication data.
 - Preserve the feature's existing behavior outside its scope.

@@ -25,19 +25,20 @@ Collect or derive:
 - priority and size
 
 Do not invent repository, project, or environment details.
+Distinguish confirmed behavior from missing evidence: an unmentioned field, response, persistence requirement, or permission is not proof that it is absent or forbidden.
 
 ## Workflow
 
-1. Use `jeff-explore-code-skill` for repository and impact discovery.
-2. Generate or reuse:
+1. Determine whether Jeff requested a draft, a repository issue, and/or a project item. A draft-only request does not authorize GitHub mutations; an issue request alone does not authorize adding it to a project.
+2. Use `jeff-explore-code-skill` for repository and impact discovery.
+3. Generate or reuse:
    - current-state spec
    - target-state spec
    - gap analysis
    - implementation plan
-3. Use `jeff-project-generator-skill` to create and link the ticket.
-4. Set status to `Backlog` unless Jeff specifies another status.
-5. Add Priority and Size fields only when the project contains those fields.
-6. Verify the issue URL and Kanban item.
+4. For a draft, return the ticket without creating an issue or project item. For a requested issue, create it in the confirmed repository. Only add it to a project when requested and the owner and project number are known; use `jeff-project-generator-skill` for project operations.
+5. If a project item is requested, set status to `Backlog` unless Jeff specifies another status. Add Priority and Size only when those fields exist and values are supplied or agreed.
+6. Verify the draft's acceptance criteria and evidence; verify the issue URL and project item only when those were created.
 
 ## Ticket template
 
@@ -112,15 +113,15 @@ Behavior and architecture summary.
 
 ## GitHub creation
 
-Create an issue in the repository:
+Only when issue creation was requested, create an issue in the confirmed repository:
 
-```powershell
+```sh
 gh issue create --repo OWNER/REPOSITORY --title "[SDD] FEATURE" --body "TICKET_BODY"
 ```
 
-Add it to the project:
+Only when project linkage was requested, add it to the confirmed project:
 
-```powershell
+```sh
 gh project item-add PROJECT_NUMBER --owner OWNER --url ISSUE_URL
 ```
 
@@ -128,10 +129,8 @@ Do not create a public issue or expose private implementation details unless the
 
 ## Verification
 
-- issue exists and title matches
 - acceptance criteria are testable
-- specification and implementation plan links are valid
-- project item exists
-- status is intended
-- priority and size are valid
+- referenced specification and implementation plan links are valid
+- issue exists and title matches, if created
+- project item and requested field values are correct, if created
 - no secret or credential is present
