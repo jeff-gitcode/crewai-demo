@@ -7,7 +7,8 @@ A personal software-delivery workspace that combines CrewAI, Copilot custom skil
 - [GitHub repository](https://github.com/jeff-gitcode/crewai-demo)
 - [GitHub Kanban project](https://github.com/users/jeff-gitcode/projects/2)
 - [Documentation](docs/)
-- [Project-level skills](.github/skills/)
+- [Jeff project skills](.github/skills/)
+- [External project skills](.github/external-skills/)
 
 ## Project Skills
 
@@ -27,7 +28,12 @@ A personal software-delivery workspace that combines CrewAI, Copilot custom skil
 
 ## Anthropic and External Skill Sources
 
-The repository includes selected Anthropic Agent Skills in `.github/skills/`:
+The repository keeps Jeff-owned skills separate from external skills:
+
+- Jeff-owned project skills: `.github/skills/jeff-*`
+- Anthropic project skills: `.github/external-skills/anthropic/`
+
+Selected Anthropic Agent Skills include:
 
 - Document processing: `docx`, `pdf`, `pptx`, `xlsx`, `doc-coauthoring`
 - Development: `frontend-design`, `mcp-builder`, `webapp-testing`, `claude-api`
@@ -40,7 +46,7 @@ External catalog sources are cloned under `tools/`:
 - `tools/awesome-claude-skills`: curated standalone and Composio-oriented Claude skills
 - `tools/awesome-agent-skills`: curated external Agent Skills reference catalog
 
-The skills are stored in `.github/skills/` for project use and can also be synchronized to `C:\Users\jeffl\.copilot\skills\` for user-level use.
+Jeff skills are stored in `.github/skills/` for project use. External skills are stored in `.github/external-skills/` and can also be synchronized to `C:\Users\jeffl\.copilot\skills\` for user-level use.
 
 ## Step-by-Step SDLC Workflow
 
