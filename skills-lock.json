@@ -36,6 +36,13 @@
       "skillPath": "skills/design-task/SKILL.md",
       "computedHash": "40adc843777e50022dfc4be8cc4d63f19f2563c1d337cb754b528fe0669d5d90"
     },
+    "playwright-expert": {
+      "source": "Jeffallan/claude-skills",
+      "commit": "bdbd3bb9179a3512b92d2b0ce593b42e4b8fd819",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/playwright-expert/SKILL.md",
+      "computedHash": "9df2207ed27d15c8df7f5dae43cbdb8d99681a3dea5226a02877df579f856129"
+    },
     "skill-creator": {
       "source": "anthropics/claude-plugins-official",
       "commit": "0fbfda5a91f4adc311daca25acc99132f40f0b6e",
