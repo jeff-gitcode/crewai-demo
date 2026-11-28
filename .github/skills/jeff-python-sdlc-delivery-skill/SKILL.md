@@ -1,6 +1,6 @@
 ---
 name: jeff-python-sdlc-delivery-skill
-description: Use when Jeff asks to deliver a Python API or Todo API through the full local SDLC: translate a specification into implementation slices, configure FastAPI and Pydantic, add pytest unit/integration/E2E tests, lint and format with Ruff, create GitHub Actions CI, add Docker packaging, implement health and structured logging, review deployment readiness, and optionally prepare or execute guarded deployment. Use with feature implementation and project backlog skills.
+description: "Use when Jeff asks to deliver a Python API or Todo API through the full local SDLC: translate a specification into implementation slices, configure FastAPI and Pydantic, add pytest unit/integration/E2E tests, lint and format with Ruff, create GitHub Actions CI, add Docker packaging, implement health and structured logging, review deployment readiness, and optionally prepare or execute guarded deployment. Use with feature implementation and project backlog skills."
 ---
 
 # Jeff Python SDLC Delivery Skill

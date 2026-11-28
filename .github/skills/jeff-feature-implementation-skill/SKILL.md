@@ -1,6 +1,6 @@
 ---
 name: jeff-feature-implementation-skill
-description: Use when Jeff requests a code feature, refactor, migration, or end-to-end implementation in a repository. Runs a disciplined delivery workflow: understand requirements, inspect architecture and impact with code knowledge tools first, create a spec and implementation plan, implement the smallest complete change, add or update tests, and produce a review report. Use for feature requests, bug fixes, coding tasks, PR preparation, and cross-stack delivery involving API, UI, database, infrastructure, or CI/CD.
+description: "Use when Jeff requests a code feature, refactor, migration, or end-to-end implementation in a repository. Runs a disciplined delivery workflow: understand requirements, inspect architecture and impact with code knowledge tools first, create a spec and implementation plan, implement the smallest complete change, add or update tests, and produce a review report. Use for feature requests, bug fixes, coding tasks, PR preparation, and cross-stack delivery involving API, UI, database, infrastructure, or CI/CD."
 ---
 
 # Jeff Feature Implementation Skill
@@ -15,7 +15,7 @@ Deliver repository changes as a traceable package rather than as direct, unguide
    - If essential behavior or a design choice is ambiguous and has more than one reasonable outcome, ask one concise, structured question before implementation.
 
 2. **Inspect the code knowledge layer**
-   - Start with `codegraph-codegraph_explore` for symbols, call paths, dependencies, and likely impact.
+   - Start with `codegraph-codegraph_explore` when available for symbols, call paths, dependencies, and likely impact. Otherwise use available code intelligence or targeted searches and source reads.
    - Use targeted file and symbol searches rather than reading the whole repository.
    - For an unfamiliar or substantial repository change, inspect the relevant architecture and existing patterns before proposing a design.
    - Do not claim repository-wide impact without evidence.
