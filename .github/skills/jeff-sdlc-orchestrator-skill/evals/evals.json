@@ -1,0 +1,19 @@
+{
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Run the step-by-step SDLC for Todo priority support in this repository. Start at discovery and stop after each stage.",
+      "expected_output": "Discovery evidence, a checkpoint, affected components, one-stage-only execution, an explicit next stage and stop reason, and no automatic implementation beyond discovery."
+    },
+    {
+      "id": 2,
+      "prompt": "Continue the Todo priority SDLC from the plan stage. Do not create backlog items or change code.",
+      "expected_output": "A checkpoint-aware resume, an approved-plan prerequisite check, a scoped implementation plan, no backlog or code changes, and a clear plan stop gate."
+    },
+    {
+      "id": 3,
+      "prompt": "Prepare deployment for the Todo API but stop before apply.",
+      "expected_output": "Target assumptions, infrastructure and secret requirements, migration and rollback, smoke verification, a deployment checkpoint, and no apply, credential, image, or infrastructure mutation."
+    }
+  ]
+}
