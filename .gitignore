@@ -16,6 +16,7 @@ junit*.xml
 htmlcov/
 .tox/
 .nox/
+.checkpoints/
 
 # Node.js
 node_modules/
