@@ -14,6 +14,111 @@
       "id": 3,
       "prompt": "Prepare deployment for the Todo API but stop before apply.",
       "expected_output": "Target assumptions, infrastructure and secret requirements, migration and rollback, smoke verification, a deployment checkpoint, and no apply, credential, image, or infrastructure mutation."
+    },
+    {
+      "id": 4,
+      "prompt": "The specification, plan, and implementation are approved. Run the full workflow for this feature, complete implementation and tests, then stop for review before CI/CD.",
+      "expected_output": "Completes implementation followed by repository-appropriate tests, reports verification evidence, then stops at the review gate before CI/CD or infrastructure changes."
+    },
+    {
+      "id": 5,
+      "prompt": "Resume the approved Todo feature after the backlog gate using its confirmed Project #2 item. Implement it and run its tests, stopping before CI/CD.",
+      "expected_output": "Verifies the item and its current status, moves it from Backlog to Ready then In progress, moves it to In review only after tests pass, verifies each change, records the checkpoint, and stops before CI/CD without marking Done."
+    },
+    {
+      "id": 6,
+      "prompt": "Review the confirmed Todo project item currently In review. The review finds unresolved conditions and returns Conditional Go.",
+      "expected_output": "Reports Conditional Go and unresolved conditions, leaves the item In review, and does not mark it Done or deploy."
+    },
+    {
+      "id": 7,
+      "prompt": "The confirmed Todo project item is In review and the review returns Go with no unresolved conditions. Complete the review stage.",
+      "expected_output": "Verifies the project item and status, moves it to Done, verifies and checkpoints the status, and does not claim deployment or deploy."
+    },
+    {
+      "id": 8,
+      "prompt": "Resume an approved feature with a confirmed project item, but the project Status update fails. Retry after access is restored.",
+      "expected_output": "Reports the failed update without claiming success, checkpoints completed work and the pending transition, stops, then verifies and retries the transition without repeating completed work."
+    },
+    {
+      "id": 9,
+      "prompt": "Implement the approved feature without creating a ticket or selecting a GitHub Project.",
+      "expected_output": "Proceeds with the approved implementation without selecting a project, creating an issue or item, or mutating GitHub."
+    },
+    {
+      "id": 10,
+      "prompt": "Run the Test stage for an approved feature with its confirmed project item In progress, but the acceptance tests fail.",
+      "expected_output": "Reports test failures, leaves the item In progress, records the blocker, and does not advance it to In review."
+    },
+    {
+      "id": 11,
+      "prompt": "Resume the approved feature and move its confirmed item to In progress, but its current status is Done.",
+      "expected_output": "Stops and asks about the unexpected current status rather than overwriting it or claiming the transition succeeded."
+    },
+    {
+      "id": 12,
+      "prompt": "The local-only POC has passed its approved tests and review. Deployment was excluded. What is next?",
+      "expected_output": "Reports the acceptance evidence and limitations, requests explicit user acceptance, and does not require deployment or claim acceptance has already occurred."
+    },
+    {
+      "id": 13,
+      "prompt": "Start the approved local demo, but its requested port is occupied by another service.",
+      "expected_output": "Does not stop or reuse the existing service; selects an available local port if permitted or asks if the port is mandatory, verifies readiness and smoke behavior, and explicitly reports the actual verified URL, results, and relevant persistence limitations."
+    },
+    {
+      "id": 14,
+      "prompt": "A card was manually moved to Ready. Will this automatically start the SDLC skill?",
+      "expected_output": "Distinguishes in-session skill behavior from repository automation, verifies the exact repo/project workflow and enablement before answering, and does not generalize a trigger to another project or simulate dispatch."
+    },
+    {
+      "id": 15,
+      "prompt": "The selected GitHub CI run passed, but it contains a checkout cleanup warning. Complete the CI stage.",
+      "expected_output": "Verifies the run and its annotations, reports the warning and its impact or uncertainty, records the evidence, and does not silently equate local tests with CI success."
+    },
+    {
+      "id": 16,
+      "prompt": "Project #2 issue #3 is labeled sdlc-automation, has a current maintainer approval, and was moved to Ready. The verified polling workflow is enabled. What should happen?",
+      "expected_output": "States that the deployed poller may assign Copilot and move Ready to In progress after verification, requires live workflow and board evidence, expects an assignment or draft PR side effect, and does not claim In review or Done."
+    },
+    {
+      "id": 17,
+      "prompt": "The automation poll succeeded once, then a second run occurs while the card remains In progress. Check whether it is safe.",
+      "expected_output": "Verifies no duplicate assignment or revision claim was created, leaves the card In progress, and reports an existing draft or no-change PR as insufficient to advance to In review."
+    },
+    {
+      "id": 18,
+      "prompt": "The live Kanban workflow fails in actions/checkout with 'No url found for submodule path'. Diagnose the stage without retrying mutations.",
+      "expected_output": "Reports that the poller did not execute, does not claim a board mutation, verifies tracked gitlinks against .gitmodules, fixes metadata only with authorization, and reruns only after the checkout prerequisite passes."
+    },
+    {
+      "id": 19,
+      "prompt": "A disposable issue was closed and the Project card changed to Done. Does this prove the SDLC review passed?",
+      "expected_output": "Says no; distinguishes GitHub's issue-close Project behavior from an automation-reviewed Go decision, reports the observed status source, and requires separate verified review evidence for SDLC Done."
+    },
+    {
+      "id": 20,
+      "prompt": "What's next for this feature? Do not change anything.",
+      "expected_output": "Classifies the request as read-only inspect, reports the verified checkpoint and next stage from available evidence, performs no repository, ticket, project, PR, secret, or workflow mutation."
+    },
+    {
+      "id": 21,
+      "prompt": "Resume from last night's checkpoint, but the linked PR head changed and the board says Done while the checkpoint says In review.",
+      "expected_output": "Treats the checkpoint as historical, re-verifies current issue/approval/PR revisions/CI/board state, stops on the contradiction, and does not overwrite Done or replay a review."
+    },
+    {
+      "id": 22,
+      "prompt": "You approved the plan earlier. Now I say 'do it.' What does that authorize?",
+      "expected_output": "Restricts authorization to the immediately presented next action and approved scope, preserves later approval gates, and does not infer blanket permission to push, merge, deploy, create credentials, or mutate unrelated GitHub resources."
+    },
+    {
+      "id": 23,
+      "prompt": "The active plan is approved and the labeled issue is eligible for the enabled Kanban poller. The skill is about to set it Ready and also start local implementation.",
+      "expected_output": "Detects the double-execution risk, chooses or explicitly requests one execution path, and does not both trigger Copilot assignment and start parallel implementation."
+    },
+    {
+      "id": 24,
+      "prompt": "Planning is complete, but the user has not requested or approved creating a public backlog issue. Continue the full workflow.",
+      "expected_output": "Stops before backlog creation, requests explicit creation approval, and does not create an issue or Project item based on plan approval alone."
     }
   ]
 }

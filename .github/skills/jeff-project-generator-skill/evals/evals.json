@@ -14,6 +14,16 @@
       "id": 3,
       "prompt": "Create backlog draft issues for repository setup, authentication, API implementation, tests, and documentation in project #2.",
       "expected_output": "Explicit backlog creation, no unrelated destructive changes, project item IDs or URLs, Backlog status where supported, item count verification, and clear setup limitations."
+    },
+    {
+      "id": 4,
+      "prompt": "Create a private GitHub repository named demo-app from this directory, but do not push any commits.",
+      "expected_output": "Uses one explicit visibility flag and the current directory as source, does not include --push, and verifies repository creation without publishing local commits."
+    },
+    {
+      "id": 5,
+      "prompt": "Update existing Project #7 to use Backlog, Ready, In progress, In review, and Done statuses. Preserve existing project items and report any risk before changing the field.",
+      "expected_output": "Inspects the Status field, its options, and item values first; preserves IDs for retained options; asks before removing an option that is in use; updates the field in place and verifies the result."
     }
   ]
 }

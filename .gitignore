@@ -7,6 +7,11 @@ env/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+coverage.xml
+junit*.xml
+*.log
+*.tmp
+*.bak
 .coverage
 htmlcov/
 .tox/
@@ -37,9 +42,16 @@ coverage/
 *.sqlite
 *.sqlite3
 *.db
+*.db-shm
+*.db-wal
 .codegraph/
 .gitnexus/
 Orca*.AppImage
+
+# Local skill installations
+.agents/
+.copilot/
+.claude/
 
 # Editors and operating systems
 .vscode/

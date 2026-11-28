@@ -24,3 +24,18 @@
 - Do not claim repository creation, project creation, visibility changes, view conversion, repository linking, or backlog additions until command output confirms success.
 - Report partial failures explicitly: for example, distinguish successful project creation from a missing repository or an unsupported GraphQL field operation.
 - Repeatable workflows should become user-level skills. A skill should capture triggering phrases, required permissions, idempotent setup steps, GraphQL/CLI fallbacks, verification criteria, and destructive-action guardrails.
+
+## SDLC POC Lessons
+
+- Confirm scope, persistence, acceptance criteria, and approval gates before implementation. A local in-memory POC does not imply a production deployment, and its data loss on restart must be explicit.
+- Distinguish passing local tests from a verified GitHub Actions run. Inspect CI annotations even on successful runs and report pre-existing or nonblocking warnings accurately.
+- A skill can update an explicitly selected Kanban item while it runs, but a manual card move does not trigger an agent without separate, verified automation. Ticket creation, project linkage, and consequential GitHub actions require their respective authorization.
+- A local POC can be accepted without deployment when its selected stages and acceptance criteria are satisfied. Record the user's explicit acceptance; tests, CI, review, and merge do not themselves imply acceptance.
+- Check the requested port before starting a local service. Never stop an unrelated process to free it; choose an available port when permitted, verify readiness and smoke tests, and report the actual URL.
+- Preserve unrelated worktree changes when committing. Review and stage only the intended files or hunks, verify the pushed commit and CI, and keep the checkpoint consistent with observed evidence.
+- A hosted project poller can safely implement a manual-card trigger when the repository, project, label, approval, enablement switch, and credential boundary are all explicit. Read-only Project polling should be smoke-tested before activation, but mock tests alone do not prove live card movement.
+- During the live POC, an approved `Ready` item was assigned to Copilot and moved to `In progress`; a second poll made no duplicate assignment or revision claim. Record these as separate assignment, idempotency, and board-transition checks.
+- Copilot assignment is an action with side effects, not a no-op: it can open a draft PR even when implementation output is deliberately excluded. A draft or no-file PR must remain `In progress` until it becomes a valid linked, non-draft PR with verified CI.
+- Validate checkout prerequisites as part of hosted automation delivery. Tracked gitlinks without matching `.gitmodules` entries failed the live workflow before the poller ran; verify all gitlinks, not only the first failing path.
+- Closing an issue can move a Project card to `Done` through GitHub's own behavior. Do not treat that transition as evidence of an SDLC review `Go`; distinguish built-in Project automation from the repository poller's verified review path.
+- Keep workflow activation reversible with a repository variable kill switch. Long-running use requires dedicated least-privilege credentials rather than reusing a broad interactive OAuth token.

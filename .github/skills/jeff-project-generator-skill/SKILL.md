@@ -22,35 +22,36 @@ Do not ask for details already supplied or infer an owner/repository.
 
 ## Preconditions
 
-Run `gh auth status`.
+Run `gh auth status` and request only the scopes required by the task. Project operations require `project`; add `repo` only when the requested repository or issue operation requires it, and `read:org` only when organization lookup requires it. Refresh only missing scopes. For project-only work:
 
-Require the `project`, `repo`, and, if needed, `read:org` scopes. If project scope is missing, run:
-
-```powershell
-gh auth refresh -h github.com -s project,repo,read:org
+```sh
+gh auth refresh -h github.com -s project
 ```
+
+For other required scopes, refresh only that missing scope (for example, `gh auth refresh -h github.com -s repo`). Add `read:org` only when a specific organization lookup or access check requires it.
 
 Complete device authorization interactively. Do not ask the user to share a token or secret.
 
 For repository operations, confirm that the repository exists:
 
-```powershell
+```sh
 gh repo view OWNER/REPOSITORY --json nameWithOwner,visibility,url
 ```
 
 If it does not exist and the user explicitly requested creation:
 
-```powershell
-gh repo create REPOSITORY --public|--private --source LOCAL_PATH --remote origin --push
+```sh
+gh repo create OWNER/REPOSITORY --public --source LOCAL_PATH --remote origin
+# Use --private instead of --public only when private visibility was explicitly selected.
 ```
 
-Only push local files after the repository state and commit are confirmed.
+Do not add `--push` unless the user explicitly asked to publish local commits and the repository state and commits to be pushed have been confirmed. Project visibility and repository visibility are separate choices.
 
 ## Create the project
 
 Create a user project:
 
-```powershell
+```sh
 gh project create --owner OWNER --title "PROJECT_TITLE" --format json
 ```
 
@@ -58,8 +59,9 @@ For a repository project, still start with the owner-level project and link it a
 
 Set visibility:
 
-```powershell
-gh project edit NUMBER --owner OWNER --visibility PUBLIC|PRIVATE
+```sh
+gh project edit NUMBER --owner OWNER --visibility PUBLIC
+# Use PRIVATE instead only when private visibility was explicitly selected.
 ```
 
 Return the project number, title, URL, visibility, and owner.
@@ -76,7 +78,21 @@ Use this standard unless Jeff requests a different template:
 - In review
 - Done
 
-The Status field is built-in and may not be deleted. Update it in place with GitHub GraphQL.
+The Status field is built-in and may not be deleted. Inspect its field ID, current options, and any item values before changing it. Update it in place with the `updateProjectV2Field` GraphQL mutation and `singleSelectOptions`; the supplied options replace the existing list. Preserve each retained option's existing ID so items keep their status values. Do not remove or rename an option that is in use without confirming the impact with Jeff.
+
+```graphql
+mutation($fieldId: ID!, $options: [ProjectV2SingleSelectFieldOptionInput!]!) {
+  updateProjectV2Field(input: {fieldId: $fieldId, singleSelectOptions: $options}) {
+    projectV2Field {
+      ... on ProjectV2SingleSelectField {
+        id
+        name
+        options { id name }
+      }
+    }
+  }
+}
+```
 
 ### Planning fields
 
@@ -90,13 +106,13 @@ Create these fields when absent:
 
 Use:
 
-```powershell
+```sh
 gh project field-list NUMBER --owner OWNER --format json
 ```
 
 Create only missing fields:
 
-```powershell
+```sh
 gh project field-create NUMBER --owner OWNER --name "Priority" --data-type SINGLE_SELECT --single-select-options "P0,P1,P2"
 gh project field-create NUMBER --owner OWNER --name "Size" --data-type SINGLE_SELECT --single-select-options "XS,S,M,L,XL"
 gh project field-create NUMBER --owner OWNER --name "Estimate" --data-type NUMBER
@@ -110,13 +126,13 @@ GitHub API behavior or GraphQL schema may change. Inspect the field list and ver
 
 List views:
 
-```powershell
+```sh
 gh api graphql -f query='query($projectId:ID!) { node(id:$projectId) { ... on ProjectV2 { views(first:20) { nodes { id name layout } } } } }' -f projectId='PROJECT_NODE_ID'
 ```
 
 For the default view:
 
-```powershell
+```sh
 gh api graphql -f query='mutation($viewId:ID!) { updateProjectV2View(input:{viewId:$viewId, name:"Kanban", layout:BOARD_LAYOUT}) { __typename } }' -f viewId='VIEW_NODE_ID'
 ```
 
@@ -126,13 +142,13 @@ Prefer one named Kanban view. If additional views were intentionally configured,
 
 ## Link to repository
 
-```powershell
+```sh
 gh project link NUMBER --owner OWNER --repo OWNER/REPOSITORY
 ```
 
 Verify:
 
-```powershell
+```sh
 gh project view NUMBER --owner OWNER --format json
 gh project field-list NUMBER --owner OWNER --format json
 ```
@@ -143,23 +159,29 @@ Only create backlog items when explicitly requested or from an approved backlog 
 
 For draft items:
 
-```powershell
+```sh
 gh project item-create NUMBER --owner OWNER --title "ITEM_TITLE"
 ```
 
 For repository issues:
 
-```powershell
+```sh
 gh issue create --repo OWNER/REPOSITORY --title "ITEM_TITLE" --body "ITEM_BODY"
 ```
 
 Then add existing issues or pull requests to the project:
 
-```powershell
+```sh
 gh project item-add NUMBER --owner OWNER --url ISSUE_OR_PR_URL
 ```
 
-Set fields with `gh project item-edit` only after inspecting its current help/schema and confirming the project field IDs and item IDs.
+For a one-off Status update, inspect the project and item first, then use their node IDs and the Status field and option IDs:
+
+```sh
+gh project item-edit --id ITEM_ID --project-id PROJECT_ID --field-id STATUS_FIELD_ID --single-select-option-id OPTION_ID
+```
+
+Re-read the item to verify the update. For other field types, use `gh project item-edit --help` to select the appropriate value flag.
 
 ## Required verification
 

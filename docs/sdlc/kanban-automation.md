@@ -1,7 +1,8 @@
 # SDLC Kanban automation
 
-The prepared workflow targets only `jeff-gitcode/crewai-demo`, user project
-`jeff-gitcode/2`, and its `Status` field. It is disabled until explicitly enabled.
+The deployed workflow targets only `jeff-gitcode/crewai-demo`, user project
+`jeff-gitcode/2`, and its `Status` field. It currently requires the
+`SDLC_AUTOMATION_ENABLED` variable to be `true`.
 It does not create, delete, or archive issues or cards; use the existing project
 and ticket skills for requested CRUD. A schedule is requested every five minutes,
 but GitHub Actions can delay or skip scheduled runs.
@@ -71,17 +72,20 @@ variables > Actions** only after activation is approved:
    Copilot subscription. Classic tokens cannot authenticate Copilot CLI.
 3. Repository variable `SDLC_AUTOMATION_ENABLED` set to `true`.
 
-The workflow must first be reviewed and merged into `master`; scheduled
-workflows run from the default branch. The label must be created or selected by
-an authorized maintainer. Neither the workflow, tokens, label, nor variable is
-created or activated by these instructions. GitHub repository writers can
-modify workflows that access repository secrets; restrict write access and
-protect `master` accordingly.
+The workflow is reviewed and merged into `master`; scheduled workflows run from
+the default branch. The `sdlc-automation` label and kill-switch variable exist.
+The live POC verified `Ready -> In progress`, Copilot assignment, and a
+nonduplicating second poll using disposable issue #3. The `In review` and
+review-publication path still requires its own live verification. GitHub
+repository writers can modify workflows that access repository secrets;
+restrict write access and protect `master` accordingly. The POC initially used
+the current interactive OAuth token for both secret names; replace it with two
+dedicated least-privilege tokens before permanent operation.
 
-After separate approval, test with a deliberately selected disposable issue and
-watch the **SDLC Kanban automation** workflow and its issue comments. Do not
-rely on the automation until assignment, CI detection, review publication and
-each status update have been verified against the live board.
+For additional activation or path changes, use a deliberately selected
+disposable issue and watch the **SDLC Kanban automation** workflow and its
+issue comments. Do not treat the completed assignment POC as proof of CI
+detection, review publication, or the review-driven `Done` transition.
 
 ## Failures and recovery
 
@@ -108,5 +112,6 @@ uv run --locked ruff check app automation tests
 uv run --locked ruff format --check app automation tests
 ```
 
-Local tests use mocked GitHub mutations; they do not prove hosted dispatch or
-live card movement. If installed, `actionlint` can also validate both workflows.
+Local tests use mocked GitHub mutations; separate evidence records the live
+`Ready -> In progress` POC but not the `In review -> Done` path. If installed,
+`actionlint` can also validate both workflows.

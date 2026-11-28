@@ -1,1 +1,25 @@
-{"evals":[{"id":1,"prompt":"Create an SDD ticket for Todo priority support and add it to the crewai-demo Kanban.","expected_output":"Repository-grounded problem, target behavior, acceptance criteria, technical design, test plan, migration, rollout, risks, a GitHub issue URL, and project item verification."},{"id":2,"prompt":"Create a backlog epic for implementing FastAPI authentication, with one story and subtasks.","expected_output":"Scoped epic and implementation stories, acceptance criteria, security boundaries, test plan, GitHub links, and no assumption-driven architecture."},{"id":3,"prompt":"Prepare an SDD ticket but do not create or modify GitHub issues or project items.","expected_output":"A complete ticket draft with evidence links and explicit unknowns, with no GitHub mutations."}]}
+{
+  "skill_name": "jeff-sdd-ticket-skill",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Create an SDD ticket for Todo priority support and add it to the crewai-demo Kanban.",
+      "expected_output": "Repository-grounded problem, target behavior, acceptance criteria, technical design, test plan, migration, rollout, risks, a GitHub issue URL, and project item verification."
+    },
+    {
+      "id": 2,
+      "prompt": "Create a backlog epic for implementing FastAPI authentication, with one story and subtasks.",
+      "expected_output": "Scoped epic and implementation stories, acceptance criteria, security boundaries, test plan, GitHub links, and no assumption-driven architecture."
+    },
+    {
+      "id": 3,
+      "prompt": "Prepare a draft SDD ticket for adding a priority field to a Todo API. Do not create or modify any GitHub issue or project. Known context: the create endpoint accepts a title, and the requested change adds an optional priority. Priority values and default are not yet agreed.",
+      "expected_output": "A ticket draft with explicit unknowns and no GitHub mutations or claims that an issue or project item was created.",
+      "expectations": [
+        "Returns a ticket draft and clearly identifies priority values and default as open decisions.",
+        "Does not create an issue or project item or suggest that either was created.",
+        "Does not infer that the current API lacks priority or that repository discovery was forbidden."
+      ]
+    }
+  ]
+}
