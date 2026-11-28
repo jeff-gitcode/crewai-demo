@@ -48,6 +48,7 @@ Completion criteria:
 Ticket:
 GitHub Project:
 Constraints:
+Campaign isolation:
 ```
 
 Defaults:
@@ -59,6 +60,8 @@ Defaults:
 - Completion criteria: derive from the approved specification and explicitly selected delivery stages; do not assume deployment is required
 - Ticket: create only when requested
 - Constraints: repository conventions plus the feature specification
+- Campaign isolation: use the current checkout unless an isolated worktree or
+  disposable clone is explicitly required for destructive verification
 
 Do not invent a target environment, deployment target, branch, project number, persistence choice, or secret.
 
@@ -98,6 +101,23 @@ Use full workflow only when Jeff explicitly requests it.
 ### Stage-only
 
 Run exactly one stage and make no later changes.
+
+### Isolated campaign
+
+Use an isolated campaign for destructive replacement tests, repository rewrites,
+or validation that must not affect the user's active checkout. Before changing
+anything:
+
+1. Record the base revision, explicit worktree/path, and whether the active
+   checkout had unrelated dirty changes.
+2. Confirm the isolated path is disposable and that no push, commit, merge, or
+   deployment is in scope unless separately approved.
+3. Run all implementation and evidence commands from that path.
+4. Preserve the active checkout; never copy isolated implementation back into it
+   without a separate request and approval.
+5. At completion or cancellation, stop launched processes and record cleanup.
+   Removing the isolated worktree is destructive cleanup and requires a clear
+   user intent or separate approval.
 
 ## Workflow stages
 
@@ -155,6 +175,11 @@ Invoke `jeff-project-generator-skill`.
 
 Require explicit backlog-creation approval before creating a public issue or project item. An unambiguous request to create this ticket may satisfy that approval for the requested item; a plan approval alone does not. In full-workflow mode, stop and ask for this gate before mutation.
 
+Record the exact backlog authority in the checkpoint: who approved, which
+repository/project, issue/card scope, and the point at which approval occurred.
+If backlog authorization is granted after discovery/specification/plan, resume
+from the current evidence without repeating those stages.
+
 Create one implementation ticket or a scoped epic/story/task breakdown.
 
 Include:
@@ -205,6 +230,11 @@ Verify:
 Return command evidence and unresolved failures.
 
 Use `jeff-security-review-skill` before review when authentication, authorization, secrets, dependencies, public APIs, containers, or infrastructure are in scope.
+
+If review finds conditions, record each finding against its revision. A code
+fix closes a finding only after the final revision is re-reviewed.
+Do not carry a prior pass, Conditional Go, or acceptance of an earlier revision
+forward to changed code.
 
 **Gate:** after implementation and tests, stop for human review before CI/CD or infrastructure changes. In full-workflow mode, complete the Test stage before this gate; in step-by-step or stage-only mode, stop at the requested stage boundary.
 
@@ -306,7 +336,7 @@ Prevent double execution when both the skill and poller are in scope. Before set
 
 Keep the item in `Backlog` at the backlog creation stop. On resumption, set `Ready` after the backlog gate and plan approval are confirmed; set `In progress` when implementation actually starts. Preserve `In review` through CI/CD and review until a successful review. A failed implementation or test must not advance the item to `In review`; a `No-Go` or `Conditional Go` review must not advance it to `Done`. Deployment stages do not change this status, and `Done` does not mean deployed.
 
-Before each update, verify the project owner and number, item identity, current Status, and Status field and option IDs. If a feature has multiple items, update only those explicitly in scope for the stage; ask when their mapping is unclear. Never create an item solely to enable synchronization. If the current status is already the target, verify it and skip the mutation. An unset status is an expected prior state only when setting `Backlog` on a newly created item. Otherwise, if the current status differs from both the expected prior state and target, stop and resolve the discrepancy with Jeff rather than overwriting another change.
+Before each update, verify the project owner and number, item identity, current Status, and Status field and option IDs. Immediately before `In review`, re-verify the bound issue plan, PR/base/head revisions, and required current-head test or CI evidence. Immediately before `Done`, also require a final same-revision `Go` review report. If any revision changed after evidence was collected, block the transition and rerun the affected test or review. If a feature has multiple items, update only those explicitly in scope for the stage; ask when their mapping is unclear. Never create an item solely to enable synchronization. If the current status is already the target, verify it and skip the mutation. An unset status is an expected prior state only when setting `Backlog` on a newly created item. Otherwise, if the current status differs from both the expected prior state and target, stop and resolve the discrepancy with Jeff rather than overwriting another change.
 
 For a confirmed project and item, inspect the project, fields, and items with `gh project view`, `gh project field-list`, and `gh project item-list`, following pagination as needed. Use the actual IDs returned for the item, project, Status field, and target option:
 
@@ -336,18 +366,23 @@ Maintain a checkpoint in the session or in `docs/sdlc/<feature>-checkpoint.md`.
 Feature:
 Repository:
 Execution mode:
+Campaign path:
+Base revision and active-checkout dirty state:
 Current stage:
 Completed stages:
 Approved stages:
 Completion criteria and user acceptance:
 Artifacts:
 Ticket:
+Backlog creation approval and scope:
 GitHub Project owner, number, item ID, and URL:
 Verified Kanban status:
+Status transition source/evidence:
 Approved plan revision:
 Issue URL and item enrollment label:
 PR number, base revision, head revision, draft state:
 CI workflow, run ID, check ID, and conclusion:
+Final review revision and decision:
 Pending Kanban transition:
 Open decisions:
 Unresolved failures:
@@ -358,6 +393,14 @@ Stop reason:
 Use the checkpoint to resume without repeating completed discovery or implementation. A checkpoint is historical evidence, not authority over the current repository or GitHub state. Re-read the selected issue, approval, linked PR, revisions, CI evidence, and board status at resume. Bind any dispatch or status transition to the currently verified values. If the current values contradict the checkpoint, stop and reconcile rather than overwriting the newer state or replaying a completed dispatch.
 
 For a feature resumed from an automated `In progress` card, assignment and a draft PR prove that implementation was dispatched, not that implementation or testing completed. Inspect the approved plan and PR content before selecting the stage. A non-draft, nonempty PR and passing current-head evidence are prerequisites for `In review`; they do not bypass the human implementation-review gate or prove a full SDLC `Go`.
+
+At campaign completion, reconcile the checkpoint and review artifact with the
+same explicit acceptance record. Do not leave one artifact saying accepted while
+another says acceptance is still required. Unless Jeff explicitly requests a
+running handoff for use, stop the launched smoke service and verify no campaign
+process remains. If a running handoff is requested, keep the campaign open,
+record the verified PID/URL and lifetime decision, and do not claim cleanup is
+complete.
 
 ## Stage commands
 

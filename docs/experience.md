@@ -39,3 +39,9 @@
 - Validate checkout prerequisites as part of hosted automation delivery. Tracked gitlinks without matching `.gitmodules` entries failed the live workflow before the poller ran; verify all gitlinks, not only the first failing path.
 - Closing an issue can move a Project card to `Done` through GitHub's own behavior. Do not treat that transition as evidence of an SDLC review `Go`; distinguish built-in Project automation from the repository poller's verified review path.
 - Keep workflow activation reversible with a repository variable kill switch. Long-running use requires dedicated least-privilege credentials rather than reusing a broad interactive OAuth token.
+- Use a detached disposable worktree for destructive replacement campaigns. Record its base revision and the active checkout's starting state; the verification must leave the active checkout untouched.
+- A campaign may begin local-only and later receive explicit backlog approval. Resume from completed spec/plan evidence, create only the approved issue/item, and record the exact authorization rather than inferring it from prior plan approval.
+- Every Kanban transition needs fresh evidence bound to the current plan, PR head, CI/review revision, and item status. A revision change after tests or review blocks the transition until that evidence is rerun.
+- After fixing security review findings, re-review the final revision before Go or Done. Acceptance or a prior pass for an earlier revision does not carry forward.
+- A service smoke test must use and report the actual verified URL, then stop the launched process and verify no campaign-owned listener remains. Never stop an unrelated occupied port.
+- Reconcile checkpoint, review, and user acceptance so artifacts cannot disagree about whether a POC was accepted. Record acceptance and attribution separately from tests, review, merge, issue closure, and Done.
