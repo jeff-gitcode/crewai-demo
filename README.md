@@ -1,6 +1,6 @@
 # CrewAI Demo
 
-A personal software-delivery workspace that combines CrewAI, Copilot custom skills, code knowledge tools, specifications, implementation planning, testing, CI/CD, and GitHub Projects.
+A personal software-delivery workspace that combines CrewAI, Copilot custom skills, repository discovery, specifications, implementation planning, testing, CI/CD, security review, infrastructure, observability, and GitHub Projects.
 
 ## Resources
 
@@ -27,17 +27,61 @@ A personal software-delivery workspace that combines CrewAI, Copilot custom skil
 
 The skills are stored in `.github/skills/` for project use and can also be synchronized to `C:\Users\jeffl\.copilot\skills\` for user-level use.
 
-## Software Delivery Workflow
+## Step-by-Step SDLC Workflow
 
-1. **Discover** the repository, entry points, dependencies, tests, and relevant git history.
-2. **Specify** the current state, target state, requirements, acceptance criteria, risks, and gaps.
-3. **Plan** ordered implementation tasks with affected files and verification.
-4. **Create backlog work** in the GitHub Kanban project when needed.
-5. **Implement** the approved change with focused test-first slices.
-6. **Test** unit, integration, API, and end-to-end behavior.
-7. **Verify** lint, formatting, dependencies, CI, container, health, and observability.
-8. **Review** the diff and report unresolved risks.
-9. **Deploy** only after explicit environment and authorization approval.
+Use `jeff-sdlc-orchestrator-skill` to run one approved stage at a time:
+
+| Stage | Skill | Result |
+|---|---|---|
+| Discover | `jeff-explore-code-skill` | Entry points, call chain, dependencies, affected files, evidence |
+| Specify | `jeff-explore-code-skill` | Current/target specs, gap analysis, acceptance criteria |
+| Plan | `jeff-explore-code-skill` | Implementation plan, task breakdown, migration, rollback |
+| Backlog | `jeff-sdd-ticket-skill` + `jeff-project-generator-skill` | SDD issue and Kanban item |
+| Implement | `jeff-feature-implementation-skill` | Test-first application changes |
+| Test | `jeff-python-sdlc-delivery-skill` | Unit, integration, E2E, lint, format, dependency verification |
+| CI/CD | `jeff-python-sdlc-delivery-skill` | GitHub Actions, Docker, health, and local verification |
+| Security | `jeff-security-review-skill` | Threat, secret, dependency, API, IAM, container findings and decision |
+| Review | Feature, security, and delivery skills | Go, Conditional Go, or No-Go review |
+| Prepare deployment | `jeff-infrastructure-delivery-skill` | Terraform/Docker/AWS plan, secrets, migration, rollback, smoke tests |
+| Release observability | `jeff-release-observability-skill` | Health, logs, metrics, tracing, dashboards, alerts, smoke evidence |
+| Deploy | Infrastructure + observability skills | Explicitly approved apply, rollout, health, and rollback verification |
+
+The orchestrator saves a checkpoint and stops at specification, plan, backlog, implementation, CI, security, and deployment gates.
+
+## Stage Commands
+
+Natural-language prompts are preferred, but the orchestrator also defines these stage shortcuts:
+
+```text
+/sdlc-discover <feature>
+/sdlc-spec <feature>
+/sdlc-plan <feature>
+/sdlc-backlog <feature>
+/sdlc-implement <feature>
+/sdlc-test <feature>
+/sdlc-cicd <feature>
+/sdlc-review <feature>
+/sdlc-prepare-deploy <feature>
+/sdlc-deploy <feature>
+```
+
+Stage commands do not bypass approval gates.
+
+## Resume a Workflow
+
+```text
+Run the SDLC for "Add Todo priority".
+Start at discovery.
+Stop after each stage.
+```
+
+Resume from a completed checkpoint:
+
+```text
+Continue the Todo priority SDLC from the plan stage.
+```
+
+The orchestrator records the feature, completed stages, approved stages, artifacts, ticket, open decisions, unresolved failures, and next stage.
 
 ## Example Python Todo API Flow
 
@@ -62,13 +106,16 @@ Example Copilot prompts:
 
 ```text
 Use jeff-explore-code-skill to generate the current-state and target-state specs.
+Use jeff-sdd-ticket-skill to create the Todo API implementation ticket.
 Use jeff-python-sdlc-delivery-skill to implement the Todo API from docs/todo-api-sdlc-flow.md.
 Add GitHub Actions CI and Docker packaging, but do not deploy or publish an image.
+Run jeff-security-review-skill before release review.
+Use jeff-infrastructure-delivery-skill to prepare ECS, but stop before apply.
+Use jeff-release-observability-skill to define health checks, smoke tests, and rollback evidence.
 Prepare ECS deployment for review, but stop before apply.
-Create an SDD backlog ticket and add it to project 2.
 ```
 
-Cloud deployment and infrastructure mutation require explicit authorization. The Python delivery skill stops before apply, credential creation, image publishing, or cloud resource changes unless separately approved.
+Cloud deployment and infrastructure mutation require explicit authorization. Infrastructure apply, credential creation, image publishing, registry mutation, AWS mutation, and deployment stop until Jeff approves them separately.
 
 ## Kanban
 
@@ -101,7 +148,8 @@ The `docs/` directory contains:
 - Prefer repository evidence over assumptions.
 - Generate specifications before implementation plans.
 - Use test-first slices for application behavior.
-- Keep architecture, implementation, tests, CI/CD, observability, and deployment as reviewable layers.
+- Keep specification, implementation, tests, CI/CD, security, infrastructure, observability, and deployment as reviewable layers.
 - Verify every consequential outcome with commands or platform evidence.
 - Never commit secrets or credentials.
+- Never report infrastructure or deployment success without apply, rollout, health, and smoke-test evidence.
 - Preserve existing behavior outside the approved scope.
