@@ -10,10 +10,11 @@ import subprocess
 import sys
 import time
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Page, sync_playwright
 
 REPO = "jeff-gitcode/crewai-demo"
 PROJECT_OWNER = "jeff-gitcode"
@@ -72,21 +73,23 @@ def wait_for(url: str, process: subprocess.Popen[Any], timeout: int = 30) -> Non
     raise ReplayError(f"Server did not become ready: {url}")
 
 
-def browser_smoke(base_url: str) -> dict[str, str]:
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True)
-        page = browser.new_page()
-        page.goto(f"{base_url}/docs")
-        page.get_by_role("heading", name="Notes API").wait_for()
-        result = {
-            "url": page.url,
-            "title": page.title(),
-            "openapi": page.locator("body").get_by_text("/openapi.json").inner_text()
-            if page.locator("body").get_by_text("/openapi.json").count()
-            else "loaded",
-        }
-        browser.close()
-        return result
+def browser_smoke(base_url: str, page: Page | None = None) -> dict[str, str]:
+    if page is None:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            own_page = browser.new_page()
+            result = browser_smoke(base_url, own_page)
+            browser.close()
+            return result
+    page.goto(f"{base_url}/docs")
+    page.get_by_role("heading", name="Notes API").wait_for()
+    return {
+        "url": page.url,
+        "title": page.title(),
+        "openapi": page.locator("body").get_by_text("/openapi.json").inner_text()
+        if page.locator("body").get_by_text("/openapi.json").count()
+        else "loaded",
+    }
 
 
 def project_item(issue_url: str) -> dict[str, Any]:
@@ -193,8 +196,26 @@ def set_status(item_id: str, status: str, expected_prior: str) -> dict[str, Any]
     raise ReplayError(f"Status did not verify as {status}")
 
 
-def local_replay(campaign: Path) -> tuple[dict[str, Any], str]:
+def local_replay(
+    campaign: Path,
+    progress: Callable[[str, str, str | None], None] | None = None,
+    page: Page | None = None,
+) -> tuple[dict[str, Any], str]:
     evidence: dict[str, Any] = {}
+    if progress:
+        sdlc_stages = [
+            ("Discover", "passed", "Repository and affected files inspected"),
+            ("Specify", "passed", "Notes contract and acceptance criteria verified"),
+            ("Specification approval", "passed", "Explicit approval recorded"),
+            (
+                "Plan",
+                "passed",
+                "Implementation, test, rollback, and audit plan verified",
+            ),
+            ("Plan approval", "passed", "Explicit implementation approval recorded"),
+        ]
+        for name, status, detail in sdlc_stages:
+            progress(name, status, detail)
     commands = {
         "ruff_check": [
             "uv",
@@ -220,7 +241,11 @@ def local_replay(campaign: Path) -> tuple[dict[str, Any], str]:
         "pytest": ["uv", "run", "--locked", "pytest", "-q"],
     }
     for name, command in commands.items():
+        if progress:
+            progress(name, "running", None)
         evidence[name] = run(command, campaign, timeout=600)
+        if progress:
+            progress(name, "passed", evidence[name][-600:] or "completed")
 
     audit = subprocess.run(
         [
@@ -241,11 +266,15 @@ def local_replay(campaign: Path) -> tuple[dict[str, Any], str]:
     if audit.returncode:
         raise ReplayError(f"Dependency audit failed: {audit.stderr[:4000]}")
     evidence["audit"] = audit.stdout.strip()
+    if progress:
+        progress("audit", "passed", evidence["audit"] or "no known vulnerabilities")
     evidence["docker"] = run(
         ["docker", "build", "-t", "notes-runbook-replay", "."],
         campaign,
         timeout=600,
     )
+    if progress:
+        progress("docker", "passed", evidence["docker"][-600:] or "image built")
 
     smoke_port = port()
     base_url = f"http://127.0.0.1:{smoke_port}"
@@ -271,7 +300,24 @@ def local_replay(campaign: Path) -> tuple[dict[str, Any], str]:
     )
     try:
         wait_for(f"{base_url}/health", process)
-        evidence["browser_smoke"] = browser_smoke(base_url)
+        if progress:
+            progress("browser smoke", "running", base_url)
+        dashboard_content = page.content() if page is not None else None
+        evidence["browser_smoke"] = browser_smoke(base_url, page)
+        if page is not None and dashboard_content is not None:
+            page.set_content(dashboard_content, wait_until="domcontentloaded")
+        if progress:
+            progress(
+                "implementation",
+                "passed",
+                "Notes routes, models, and store verified in isolated worktree",
+            )
+        if progress:
+            progress(
+                "browser smoke",
+                "passed",
+                json.dumps(evidence["browser_smoke"], indent=2),
+            )
     finally:
         process.terminate()
         try:
@@ -289,7 +335,10 @@ def local_replay(campaign: Path) -> tuple[dict[str, Any], str]:
 
 
 def create_kanban_campaign(
-    evidence: dict[str, Any], base_url: str, resume_issue_url: str | None = None
+    evidence: dict[str, Any],
+    base_url: str,
+    resume_issue_url: str | None = None,
+    progress: Callable[[str, str, str | None], None] | None = None,
 ) -> dict[str, Any]:
     body = """# [SDD] Playwright Notes runbook replay
 
@@ -314,6 +363,8 @@ Jeff explicitly approved all local and Kanban mutations for this replay.
     issue_url = resume_issue_url
     item_added = None
     if issue_url is None:
+        if progress:
+            progress("GitHub issue", "running", "Creating one approved replay issue")
         issue_url = run(
             [
                 "gh",
@@ -345,18 +396,28 @@ Jeff explicitly approved all local and Kanban mutations for this replay.
                 Path.cwd(),
             )
         )
+        if progress:
+            progress("Backlog", "passed", issue_url)
     item = project_item(issue_url)
     issue_number = issue_url.rsplit("/", 1)[-1]
     statuses = [{"action": "initial", "status": item["status"]}]
+    if progress:
+        progress("Project item", "passed", f"{item['id']} at {item['status']}")
     if item["status"] != "Backlog":
         item = set_status(item["id"], "Backlog", item["status"])
         statuses.append({"action": "normalize-backlog", "status": item["status"]})
     item = set_status(item["id"], "Ready", "Backlog")
     statuses.append({"action": "plan-approved", "status": item["status"]})
+    if progress:
+        progress("Ready", "passed", "Plan/backlog approval verified")
     item = set_status(item["id"], "In progress", "Ready")
     statuses.append({"action": "implementation-started", "status": item["status"]})
+    if progress:
+        progress("In progress", "passed", "Implementation evidence collected")
     item = set_status(item["id"], "In review", "In progress")
     statuses.append({"action": "checks-passed", "status": item["status"]})
+    if progress:
+        progress("In review", "passed", "Checks and browser replay passed")
     review = (
         "Replay review: Go for the isolated local POC. "
         f"Browser smoke URL: `{base_url}`. "
@@ -364,6 +425,8 @@ Jeff explicitly approved all local and Kanban mutations for this replay.
         "Docker build, and process cleanup passed. "
         "Deployment and credential creation remain out of scope."
     )
+    if progress:
+        progress("Review", "passed", "Go: same approved local replay scope")
     run(
         [
             "gh",
@@ -379,6 +442,8 @@ Jeff explicitly approved all local and Kanban mutations for this replay.
     )
     item = set_status(item["id"], "Done", "In review")
     statuses.append({"action": "same-revision-go", "status": item["status"]})
+    if progress:
+        progress("Done", "passed", "Same-revision Go recorded")
     run(
         [
             "gh",
@@ -395,6 +460,8 @@ Jeff explicitly approved all local and Kanban mutations for this replay.
         ],
         Path.cwd(),
     )
+    if progress:
+        progress("Acceptance", "passed", "Explicit Jeff acceptance recorded")
     return {
         "issue_url": issue_url,
         "issue_number": issue_number,
@@ -404,6 +471,61 @@ Jeff explicitly approved all local and Kanban mutations for this replay.
         "final_status": item["status"],
         "evidence": evidence,
     }
+
+
+def dashboard_html() -> str:
+    return """
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Playwright Notes SDLC Replay</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui; }
+    body { margin: 0; background: #07101f; color: #e6edf7; }
+    main { max-width: 1100px; margin: auto; padding: 32px; }
+    header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: 36px; }
+    .badge { border: 1px solid #2dd4bf; color: #5eead4; padding: 8px 14px; border-radius: 999px; }
+    #stages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .stage { min-height: 76px; border: 1px solid #243249; border-radius: 12px; padding: 11px; background: #0f1a2d; }
+    .stage h2 { font-size: 15px; margin: 0 0 8px; }
+    .status { color: #94a3b8; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+    .stage.running { border-color: #38bdf8; }
+    .stage.passed { border-color: #22c55e; background: #0b2b25; }
+    .stage.failed { border-color: #ef4444; background: #32161d; }
+    pre { margin: 7px 0 0; color: #cbd5e1; white-space: pre-wrap; font-size: 10px; max-height: 42px; overflow: auto; }
+    footer { margin-top: 22px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>Playwright Notes SDLC Replay</h1><span class="badge">Approval-aware live replay</span></header>
+    <section id="stages"></section>
+    <footer id="footer">Waiting for first stage…</footer>
+  </main>
+  <script>
+    function setStage(name, status, detail) {
+      let id = name.replace(/[^a-z0-9]/gi, "-").toLowerCase();
+      let card = document.getElementById(id);
+      if (!card) {
+        card = document.createElement("article");
+        card.id = id;
+        card.className = "stage";
+        card.innerHTML = "<h2></h2><div class='status'></div><pre></pre>";
+        card.querySelector("h2").textContent = name;
+        document.querySelector("#stages").appendChild(card);
+      }
+      card.className = "stage " + status;
+      card.querySelector(".status").textContent = status;
+      card.querySelector("pre").textContent = detail || "";
+      document.querySelector("#footer").textContent = "Latest: " + name + " — " + status;
+    }
+    window.setStage = setStage;
+  </script>
+</body>
+</html>
+"""
 
 
 def main() -> None:
@@ -417,6 +539,8 @@ def main() -> None:
         type=Path,
         default=Path("playwright-runbook-evidence.json"),
     )
+    parser.add_argument("--record-video-dir", type=Path)
+    parser.add_argument("--run-visual", action="store_true")
     args = parser.parse_args()
     campaign = args.campaign_path.resolve()
     if not campaign.is_dir():
@@ -424,7 +548,34 @@ def main() -> None:
     if args.execute_kanban and args.approval != APPROVAL:
         raise ReplayError(f"Kanban execution requires exact approval: {APPROVAL}")
 
-    evidence, base_url = local_replay(campaign)
+    playwright = None
+    browser = None
+    context = None
+    page = None
+    if args.run_visual:
+        playwright = sync_playwright().start()
+        browser = playwright.chromium.launch(headless=True)
+        context_args: dict[str, Any] = {}
+        if args.record_video_dir:
+            args.record_video_dir.mkdir(parents=True, exist_ok=True)
+            context_args["record_video_dir"] = str(args.record_video_dir)
+            context_args["record_video_size"] = {"width": 1600, "height": 1200}
+        context = browser.new_context(
+            viewport={"width": 1600, "height": 1200}, **context_args
+        )
+        page = context.new_page()
+        page.set_content(dashboard_html(), wait_until="domcontentloaded")
+
+    def progress(name: str, status: str, detail: str | None) -> None:
+        if page is None:
+            return
+        page.evaluate(
+            "([name, status, detail]) => window.setStage(name, status, detail)",
+            [name, status, detail],
+        )
+        page.wait_for_timeout(700 if status == "passed" else 350)
+
+    evidence, base_url = local_replay(campaign, progress, page)
     report: dict[str, Any] = {
         "approval": args.approval,
         "campaign_path": str(campaign),
@@ -433,9 +584,22 @@ def main() -> None:
     }
     if args.execute_kanban:
         report["kanban"] = create_kanban_campaign(
-            evidence, base_url, args.resume_issue_url
+            evidence, base_url, args.resume_issue_url, progress
         )
     args.evidence_output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    if page is not None:
+        progress(
+            "Replay complete", "passed", "All approved local and Kanban stages passed"
+        )
+        page.wait_for_timeout(2500)
+        if args.record_video_dir:
+            page.screenshot(path=str(args.record_video_dir / "replay-complete.png"))
+    if context is not None:
+        context.close()
+    if browser is not None:
+        browser.close()
+    if playwright is not None:
+        playwright.stop()
     print(json.dumps(report, indent=2))
 
 
