@@ -1,0 +1,19 @@
+{
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Deliver the Todo API according to docs/todo-api-sdlc-flow.md, including FastAPI CRUD, Pydantic, pytest, lint, CI, Docker, and local health verification.",
+      "expected_output": "A specification-driven implementation sequence, test-first code, pytest unit/integration coverage, Ruff configuration, GitHub Actions CI, Dockerfile, health endpoint, verification commands, and no unapproved cloud deployment."
+    },
+    {
+      "id": 2,
+      "prompt": "Add GitHub Actions CI and Docker packaging to an existing Python API, but do not deploy or publish the image.",
+      "expected_output": "Least-privilege CI, Python setup, lint/format/tests, dependency security scan, container build verification, no registry push, no cloud deployment, and explicit verification evidence."
+    },
+    {
+      "id": 3,
+      "prompt": "Prepare ECS deployment configuration for the Todo API and stop before apply.",
+      "expected_output": "Target environment assumptions, infrastructure/task/service configuration, secret boundaries, migration and rollback, health checks, smoke tests, a deployment preparation report, and no apply or credential mutation."
+    }
+  ]
+}

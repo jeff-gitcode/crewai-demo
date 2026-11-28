@@ -16,6 +16,7 @@ A personal software-delivery workspace for combining CrewAI, Copilot skills, cod
 | `jeff-explore-code-skill` | Reverse-engineer features, trace call chains, investigate regressions, and generate specs or plans |
 | `jeff-feature-implementation-skill` | Implement features with repository evidence, tests, verification, and review |
 | `jeff-project-generator-skill` | Create, configure, verify, and link GitHub Projects and Kanban boards |
+| `jeff-python-sdlc-delivery-skill` | Deliver Python APIs through tests, CI/CD, Docker, observability, review, and guarded deployment |
 | `jeff-realmaster-skill` | Search and inspect RealMaster listings in a connected browser |
 | `jeff-web-search-skill` | Search and inspect general websites through the connected browser |
 
