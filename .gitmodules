@@ -1,0 +1,3 @@
+[submodule "tools/anthropic-skills"]
+	path = tools/anthropic-skills
+	url = https://github.com/anthropics/skills.git
