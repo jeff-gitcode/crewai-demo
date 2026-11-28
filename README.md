@@ -1,55 +1,102 @@
 # CrewAI Demo
 
-A personal software-delivery workspace for combining CrewAI, Copilot skills, code knowledge tools, specifications, implementation planning, and GitHub Projects.
+A personal software-delivery workspace that combines CrewAI, Copilot custom skills, code knowledge tools, specifications, implementation planning, testing, CI/CD, and GitHub Projects.
 
-## Repository resources
+## Resources
 
 - [GitHub repository](https://github.com/jeff-gitcode/crewai-demo)
-- [Kanban project](https://github.com/users/jeff-gitcode/projects/2)
+- [GitHub Kanban project](https://github.com/users/jeff-gitcode/projects/2)
 - [Documentation](docs/)
 - [Project-level skills](.github/skills/)
 
-## Project skills
+## Project Skills
 
-| Skill | Purpose |
+| Skill | Responsibility |
 |---|---|
-| `jeff-explore-code-skill` | Reverse-engineer features, trace call chains, investigate regressions, and generate specs or plans |
-| `jeff-feature-implementation-skill` | Implement features with repository evidence, tests, verification, and review |
-| `jeff-project-generator-skill` | Create, configure, verify, and link GitHub Projects and Kanban boards |
-| `jeff-python-sdlc-delivery-skill` | Deliver Python APIs through tests, CI/CD, Docker, observability, review, and guarded deployment |
-| `jeff-realmaster-skill` | Search and inspect RealMaster listings in a connected browser |
-| `jeff-web-search-skill` | Search and inspect general websites through the connected browser |
+| `jeff-explore-code-skill` | Explore repositories, reverse-engineer features, trace call chains, investigate regressions, generate specs, gap analyses, RFCs, migration plans, and implementation plans |
+| `jeff-feature-implementation-skill` | Implement approved features with repository evidence, focused tests, verification, and review |
+| `jeff-project-generator-skill` | Create and configure GitHub Projects, Kanban views, fields, backlog items, and repository links |
+| `jeff-python-sdlc-delivery-skill` | Deliver Python APIs through implementation sequencing, pytest, Ruff, GitHub Actions, Docker, observability, guarded deployment preparation, and verification |
+| `jeff-realmaster-skill` | Search, inspect, compare, and summarize RealMaster listings in an authenticated Chrome session |
+| `jeff-web-search-skill` | Perform read-only website searches through the connected Chrome session |
 
-## Delivery workflow
+The skills are stored in `.github/skills/` for project use and can also be synchronized to `C:\Users\jeffl\.copilot\skills\` for user-level use.
 
-1. Explore the repository and locate the relevant entry points.
-2. Trace architecture, dependencies, tests, and git history.
-3. Generate or update a current-state and target-state specification.
-4. Produce an implementation plan or RFC.
-5. Implement the approved change.
-6. Add or update tests and run verification.
-7. Review the diff and report residual risks.
+## Software Delivery Workflow
 
-Specification should precede implementation planning so plans are grounded in actual repository evidence.
+1. **Discover** the repository, entry points, dependencies, tests, and relevant git history.
+2. **Specify** the current state, target state, requirements, acceptance criteria, risks, and gaps.
+3. **Plan** ordered implementation tasks with affected files and verification.
+4. **Create backlog work** in the GitHub Kanban project when needed.
+5. **Implement** the approved change with focused test-first slices.
+6. **Test** unit, integration, API, and end-to-end behavior.
+7. **Verify** lint, formatting, dependencies, CI, container, health, and observability.
+8. **Review** the diff and report unresolved risks.
+9. **Deploy** only after explicit environment and authorization approval.
+
+## Example Python Todo API Flow
+
+The repository includes `docs/todo-api-sdlc-flow.md`, which describes a FastAPI/Pydantic Todo CRUD API and the following lifecycle:
+
+```text
+Product discovery
+  -> Requirements and API contract
+  -> Current/target-state spec
+  -> Gap analysis
+  -> Implementation plan
+  -> Task breakdown
+  -> Test-first implementation
+  -> Unit/integration/E2E verification
+  -> GitHub Actions CI
+  -> Docker packaging
+  -> Health and observability
+  -> Guarded deployment
+```
+
+Example Copilot prompts:
+
+```text
+Use jeff-explore-code-skill to generate the current-state and target-state specs.
+Use jeff-python-sdlc-delivery-skill to implement the Todo API from docs/todo-api-sdlc-flow.md.
+Add GitHub Actions CI and Docker packaging, but do not deploy or publish an image.
+Prepare ECS deployment for review, but stop before apply.
+Create an SDD backlog ticket and add it to project 2.
+```
+
+Cloud deployment and infrastructure mutation require explicit authorization. The Python delivery skill stops before apply, credential creation, image publishing, or cloud resource changes unless separately approved.
 
 ## Kanban
 
-The project uses a Board view named **Kanban** with these columns:
+The project is connected to GitHub Project #2.
 
-- Backlog
-- Ready
-- In progress
-- In review
-- Done
-
-Planning fields include Priority, Size, Estimate, Start date, and Target date.
+- Board view: **Kanban**
+- Backlog: `Backlog`
+- Ready: `Ready`
+- Active: `In progress`
+- Review: `In review`
+- Complete: `Done`
+- Planning fields: `Priority`, `Size`, `Estimate`, `Start date`, `Target date`
 
 ## Documentation
 
 The `docs/` directory contains:
 
-- `crewai-demo.txt`: a practical one-day CrewAI demo
-- `crewai-delivery-agent.txt`: the multi-agent code-delivery design
-- `code-explore.txt`: repository investigation and architecture-specification workflow
-- `code delivery skill.txt`: the code-delivery skill architecture
-- `experience.md`: lessons learned from repository and GitHub Projects setup
+| Document | Purpose |
+|---|---|
+| `crewai-demo.txt` | One-day CrewAI and FastAPI learning plan |
+| `crewai-delivery-agent.txt` | Multi-agent code-delivery design |
+| `code-explore.txt` | Repository exploration and investigation workflow |
+| `code delivery skill.txt` | Code-delivery skill architecture |
+| `code-sdlc.md` | Full software-discovery and software-architect platform vision |
+| `todo-api-sdlc-flow.md` | Reduced implementation lifecycle for a Python Todo API |
+| `experience.md` | Lessons learned from skill generation and GitHub Projects setup |
+
+## Repository Principles
+
+- Prefer repository evidence over assumptions.
+- Generate specifications before implementation plans.
+- Use test-first slices for application behavior.
+- Keep architecture, implementation, tests, CI/CD, observability, and deployment as reviewable layers.
+- Verify every consequential outcome with commands or platform evidence.
+- Never commit secrets or credentials.
+- Preserve existing behavior outside the approved scope.
