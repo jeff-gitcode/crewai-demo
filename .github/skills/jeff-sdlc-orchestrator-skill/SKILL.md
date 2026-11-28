@@ -1,6 +1,6 @@
 ---
 name: jeff-sdlc-orchestrator-skill
-description: Use when Jeff asks to run or define a step-by-step SDLC workflow for a feature, run a delivery stage by stage, resume implementation after an approval, create an SDD ticket, or orchestrate discovery, specification, planning, backlog, implementation, testing, CI/CD, review, and deployment. Accept a feature and optional stage, stop for approval gates, preserve artifacts, and resume from the last completed stage.
+description: Use whenever Jeff asks to run, resume, explain, inspect, or choose the next stage of an SDLC workflow; use it for feature lifecycle commands, approval gates, staged discovery/specification/planning/backlog/implementation/testing/CI/review/deployment, checkpoint recovery, SDD backlog progression, or GitHub Kanban/manual-card synchronization. Preserve artifacts, distinguish read-only questions from execution requests, and verify each consequential action.
 ---
 
 # Jeff SDLC Orchestrator
@@ -19,6 +19,20 @@ Coordinate these skills:
 - `jeff-release-observability-skill` - health, telemetry, smoke tests, dashboards, alerts, and release evidence
 
 Do not implement every stage automatically. Stop at human and consequential-action gates unless Jeff explicitly approves continuation.
+
+## Triage intent before acting
+
+Classify the request before selecting a stage:
+
+- `execute`: the user asks to perform an authorized stage or continuation.
+- `resume`: the user supplies a checkpoint, prior state, ticket, or PR and asks to continue.
+- `inspect`: the user asks whether something happened, what the current state is, what remains, or how a rule works.
+- `approve`: the user authorizes a gate that has just been presented.
+- `explain`: the user asks for lessons, architecture, or a report without requesting mutation.
+
+Treat `inspect` and `explain` as read-only. Do not turn “what's next,” “will this trigger?”, or a manual card move into execution authority. A current user “do it” authorizes only the previously described next action; preserve its scope, limits, and consequential-action gates.
+
+Before an `execute` or `resume` action, identify the selected stage, prerequisite approvals, exact target resources, and mutation surface. If any are absent or contradictory, report and stop instead of inferring a broader workflow.
 
 ## Request input
 
@@ -138,6 +152,8 @@ If independent subsystems exist, use separate plans rather than one oversized pl
 ### 4. Backlog
 
 Invoke `jeff-project-generator-skill`.
+
+Require explicit backlog-creation approval before creating a public issue or project item. An unambiguous request to create this ticket may satisfy that approval for the requested item; a plan approval alone does not. In full-workflow mode, stop and ask for this gate before mutation.
 
 Create one implementation ticket or a scoped epic/story/task breakdown.
 
@@ -276,7 +292,9 @@ When a feature has an explicitly selected GitHub Project item, use `jeff-project
 
 These updates are skill-driven during an active run. Also distinguish the repository's separately deployed Kanban automation from an in-session skill run. For `jeff-gitcode/crewai-demo`, `.github/workflows/sdlc-kanban.yml` is a verified board poller: when `SDLC_AUTOMATION_ENABLED=true`, an enrolled open issue with the `sdlc-automation` label and current maintainer approval can cause `Ready` to assign Copilot and move to `In progress`. Do not generalize this behavior to another project or repository without verifying its workflow, tokens, project, label, and live evidence.
 
-For a manual-card request, first verify the automation's workflow, current enablement, secrets, target repository/project, and recent run rather than assuming the skill itself observed the move. If the workflow is disabled, absent, failing, or unverified, report that the move has no established trigger and do not simulate a dispatch. Never create a background trigger, credentials, labels, issues, or GitHub resources merely because a card move was mentioned; require the applicable explicit authorization.
+For a manual-card request, first verify the automation's workflow, current enablement, secrets' existence, target repository/project, and recent run rather than assuming the skill itself observed the move. Secret names may be inspected for presence; never retrieve or print secret values. If the workflow is disabled, absent, failing, or unverified, report that the move has no established trigger and do not simulate a dispatch. Never create a background trigger, credentials, labels, issues, or GitHub resources merely because a card move was mentioned; require the applicable explicit authorization.
+
+Prevent double execution when both the skill and poller are in scope. Before setting an enrolled, approved item to `Ready`, check whether the repository poller is enabled. If it is enabled, moving to `Ready` can assign Copilot, so choose one execution path: either let the poller own implementation and monitor it, or explicitly keep automation disabled and implement through the skill. Do not move the item to `Ready` and then silently start a parallel local implementation. If Copilot is already assigned or an implementation claim exists, inspect and continue that work only when the user is resuming it; never dispatch a second agent.
 
 | Trigger | Status |
 |---|---|
@@ -306,6 +324,7 @@ When inspecting automated runs, treat the following as separate evidence:
 4. Validate workflow checkout prerequisites before launch. A tracked gitlink without matching `.gitmodules` metadata can fail `actions/checkout` before the poller executes.
 5. Closing an issue may cause GitHub's own Project automation to move its card to `Done`. That is not evidence of this SDLC's full review and must not be reported as review-driven completion.
 6. Only the separate verified `In review` path can return a `Go`, `Conditional Go`, or `No-Go`; report the actual review evidence and do not infer it from assignment, CI, PR closure, issue closure, or the built-in board behavior.
+7. If live automation is enabled, verify it through its own workflow run, issue comments, assignees, linked PR, and card. Do not use a local invocation of the poller's Python modules as proof that hosted GitHub Actions dispatch works.
 
 ## Resume and checkpoint format
 
@@ -325,6 +344,10 @@ Artifacts:
 Ticket:
 GitHub Project owner, number, item ID, and URL:
 Verified Kanban status:
+Approved plan revision:
+Issue URL and item enrollment label:
+PR number, base revision, head revision, draft state:
+CI workflow, run ID, check ID, and conclusion:
 Pending Kanban transition:
 Open decisions:
 Unresolved failures:
@@ -332,7 +355,9 @@ Next stage:
 Stop reason:
 ```
 
-Use the checkpoint to resume without repeating completed discovery or implementation.
+Use the checkpoint to resume without repeating completed discovery or implementation. A checkpoint is historical evidence, not authority over the current repository or GitHub state. Re-read the selected issue, approval, linked PR, revisions, CI evidence, and board status at resume. Bind any dispatch or status transition to the currently verified values. If the current values contradict the checkpoint, stop and reconcile rather than overwriting the newer state or replaying a completed dispatch.
+
+For a feature resumed from an automated `In progress` card, assignment and a draft PR prove that implementation was dispatched, not that implementation or testing completed. Inspect the approved plan and PR content before selecting the stage. A non-draft, nonempty PR and passing current-head evidence are prerequisites for `In review`; they do not bypass the human implementation-review gate or prove a full SDLC `Go`.
 
 ## Stage commands
 
@@ -368,6 +393,8 @@ For each stage:
 ## Stop Reason
 ```
 
+For `inspect` or `explain`, use the same headings only when they help. Lead with the verified outcome and do not manufacture an artifact, stage completion, or mutation.
+
 ## Failure behavior
 
 - Stop when acceptance criteria are ambiguous.
@@ -376,7 +403,7 @@ For each stage:
 - Stop when an expected Kanban transition cannot be verified; preserve the completed work and record the pending transition.
 - Do not mark a stage complete if its artifact or validation is missing.
 - Report exact commands and unresolved issues.
-- Resume only from the checkpoint state after the blocker is resolved.
+- Resume only after reconciling the checkpoint with verified current state and resolving the blocker.
 
 ## Guardrails
 
