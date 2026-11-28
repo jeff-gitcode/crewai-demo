@@ -22,7 +22,7 @@ dev = [
 testpaths = ["tests"]
 pythonpath = ["."]
 filterwarnings = ["ignore::DeprecationWarning:crewai.*"]
-addopts = "--strict-markers"
+addopts = "--strict-markers --video=on --screenshot=only-on-failure"
 markers = ["browser: Playwright browser tests"]
 
 [tool.ruff]

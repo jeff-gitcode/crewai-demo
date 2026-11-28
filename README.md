@@ -172,7 +172,10 @@ Run only browser tests:
 uv run --locked pytest -q -m browser
 ```
 
-Playwright artifacts (`test-results/` and `playwright-report/`) are ignored.
+Every browser test records video automatically under `test-results/` because
+the pytest configuration uses `--video=on`. Screenshots are captured on
+failure. Playwright artifacts (`test-results/` and `playwright-report/`) are
+ignored.
 
 ## Container
 
