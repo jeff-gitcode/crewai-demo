@@ -1,5 +1,5 @@
 ---
-name: jefff-feature-implementation-skill
+name: jeff-feature-implementation-skill
 description: Use when Jeff requests a code feature, refactor, migration, or end-to-end implementation in a repository. Runs a disciplined delivery workflow: understand requirements, inspect architecture and impact with code knowledge tools first, create a spec and implementation plan, implement the smallest complete change, add or update tests, and produce a review report. Use for feature requests, bug fixes, coding tasks, PR preparation, and cross-stack delivery involving API, UI, database, infrastructure, or CI/CD.
 ---
 
