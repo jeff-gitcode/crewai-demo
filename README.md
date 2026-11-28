@@ -2,6 +2,23 @@
 
 A repository for experimenting with a FastAPI Todo service and a repository-driven software-delivery workflow. It combines a runnable local application, tests and CI, Copilot skills, specification artifacts, and guarded GitHub Project automation.
 
+Licensed under the [MIT License](LICENSE).
+
+## Clone
+
+```sh
+git clone --recurse-submodules https://github.com/jeff-gitcode/crewai-demo.git
+cd crewai-demo
+```
+
+If you already cloned without submodules:
+
+```sh
+git submodule update --init --recursive
+```
+
+The submodules contain optional external skill catalogs. They are not required to run the Todo API or its tests.
+
 ## Application
 
 `simple-todo-api` is a Python 3.12 FastAPI service backed by an in-memory, thread-safe store.
@@ -170,6 +187,8 @@ The orchestrator preserves checkpoints and stops at approval, credential, backlo
 
 External skill sources are kept separate under `.github/external-skills/`. Project-owned skills live under `.github/skills/jeff-*` and include local eval cases.
 
+The package lock for installed skill sources is tracked in `skills-lock.json`. Machine-local `.agents/` installs are intentionally ignored.
+
 ## Documentation
 
 - [`docs/todo-api-sdlc-flow.md`](docs/todo-api-sdlc-flow.md) — Todo API lifecycle
@@ -177,6 +196,8 @@ External skill sources are kept separate under `.github/external-skills/`. Proje
 - [`docs/experience.md`](docs/experience.md) — SDLC and GitHub Projects lessons
 - [`docs/kanban-board.md`](docs/kanban-board.md) — Kanban API architecture notes
 - [`docs/code-sdlc.md`](docs/code-sdlc.md) — broader delivery-platform vision
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — setup and contribution workflow
+- [`LICENSE`](LICENSE) — MIT license
 
 ## Working Agreements
 
