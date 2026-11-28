@@ -1,0 +1,34 @@
+{
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Explain how Todo creation works in this repository, from the API entry point through persistence.",
+      "expected_output": "An entry-point-to-persistence call flow with relevant symbols, files, dependencies, data flow, and tests, grounded in CodeGraph evidence."
+    },
+    {
+      "id": 2,
+      "prompt": "Investigate why password reset requests are returning HTTP 500. Use the code and repository history to rank likely root causes.",
+      "expected_output": "A call-chain investigation, suspicious source locations, Git blame/history and PR evidence where available, ranked hypotheses, confidence levels, and a fix recommendation."
+    },
+    {
+      "id": 3,
+      "prompt": "Find the commit or pull request that likely caused the todo list to stop showing archived items. Do not change code.",
+      "expected_output": "Working and broken behavior comparison, relevant commit/PR evidence, affected files, a behavioral explanation, a suggested fix, and clear uncertainty if the regression cannot be confirmed."
+    },
+    {
+      "id": 4,
+      "prompt": "Reverse-engineer the current payment workflow and generate a current-state specification.",
+      "expected_output": "CodeGraph discovery, entry points and sequence flow, Git history context, a current-state-spec-style document, technical debt and risks, and explicit unknowns."
+    },
+    {
+      "id": 5,
+      "prompt": "Create an implementation plan for adding PayPal support. Do not generate the plan until the existing payment architecture and target requirements are clear.",
+      "expected_output": "Affected-component discovery, current-state context, target requirements or clarifying questions, gap analysis, a phased implementation plan, tests, migration/rollback considerations, and no assumption-driven tasks."
+    },
+    {
+      "id": 6,
+      "prompt": "Write an RFC for replacing the current checkout HTTP integration with an asynchronous outbox pattern.",
+      "expected_output": "Context and evidence, proposed architecture, alternatives, security/reliability/operational impacts, migration and rollout, open questions, and a decision request grounded in repository structure."
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Add a priority field with Low, Medium, and High values to the Todo create and update APIs and include it in list responses.",
+      "expected_output": "A requirement/spec phase followed by code knowledge impact analysis, a scoped implementation plan, code and tests, verification, and a concise review."
+    },
+    {
+      "id": 2,
+      "prompt": "This bugfix is small: update the todo completion endpoint to reject already-completed todos. First inspect the relevant code and tests.",
+      "expected_output": "Targeted repository inspection, an existing-pattern diagnosis, a focused test or regression fix, exact verification commands, and no unnecessary delivery documents."
+    },
+    {
+      "id": 3,
+      "prompt": "Prepare an implementation package for adding Terraform support for an S3-compatible object store in LocalStack.",
+      "expected_output": "Architecture and impact analysis, acceptance criteria, implementation plan, infrastructure/test coverage, a PR draft, and a review report while preserving scope boundaries."
+    }
+  ]
+}

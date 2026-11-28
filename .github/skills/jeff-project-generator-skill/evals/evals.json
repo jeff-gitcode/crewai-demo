@@ -1,0 +1,19 @@
+{
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Create a public GitHub Kanban project named crewai-demo for jeff-gitcode/crewai-demo and link it to the repository.",
+      "expected_output": "Scope/authentication checks, project creation, public visibility, Board view named Kanban, standard Status/priority/size fields, repository link, project URL, and verification evidence."
+    },
+    {
+      "id": 2,
+      "prompt": "Configure an existing GitHub Project #7 with Backlog, Ready, In progress, In review, and Done columns plus Priority and Size fields.",
+      "expected_output": "Existing project inspection, no duplicate fields, in-place Status configuration, Priority P0-P2 and Size XS-XL fields, Board layout, and final field/view verification."
+    },
+    {
+      "id": 3,
+      "prompt": "Create backlog draft issues for repository setup, authentication, API implementation, tests, and documentation in project #2.",
+      "expected_output": "Explicit backlog creation, no unrelated destructive changes, project item IDs or URLs, Backlog status where supported, item count verification, and clear setup limitations."
+    }
+  ]
+}

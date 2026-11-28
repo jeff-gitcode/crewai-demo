@@ -1,0 +1,39 @@
+{
+  "skill_name": "jeff-realmaster-skill",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Using the current filtered Burnaby for-sale results, summarize and compare the first three visible listings. Include price, address, bedrooms, bathrooms, and a link for each; mark any unavailable details as not shown.",
+      "expected_output": "A concise comparison of the first three visible cards, with accurate displayed values and links, no inferred fields, and a note that only the visible results were inspected.",
+      "files": [],
+      "expectations": [
+        "Each reported listing corresponds to a visible listing card and includes its link.",
+        "Displayed prices, addresses, bedrooms, and bathrooms are copied accurately.",
+        "The response does not infer unavailable size or other details.",
+        "The response makes clear that it inspected only the current visible results."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Translate the first visible listing's key Chinese details into English. Preserve the MLS number, CAD price, address, bedroom and bathroom counts, and include the listing link.",
+      "expected_output": "A concise English translation of the visible listing details that preserves identifying details and numeric values exactly.",
+      "files": [],
+      "expectations": [
+        "The listing status is translated as for sale.",
+        "The MLS number, price, address, bedroom count, and bathroom count match the visible card.",
+        "The response includes the listing link and does not add unsupported details."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "On the Burnaby for-sale page, use the visible filters to set at least 3 bedrooms, at least 2 bathrooms, and at least 1 garage. Apply the filters and verify the resulting URL and visible criteria.",
+      "expected_output": "The filter panel is used, results are refreshed, and the final URL and visible filter chips confirm the requested criteria.",
+      "files": [],
+      "expectations": [
+        "The final URL contains bdrms=3+, bthrms=2+, and gr=1+.",
+        "The result page visibly confirms all three applied criteria.",
+        "The response does not claim criteria were applied unless the refreshed page confirms them."
+      ]
+    }
+  ]
+}
