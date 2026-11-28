@@ -2,6 +2,34 @@
 
 A personal software-delivery workspace that combines CrewAI, Copilot custom skills, repository discovery, specifications, implementation planning, testing, CI/CD, security review, infrastructure, observability, and GitHub Projects.
 
+## Local Todo API
+
+The Todo API requires Python 3.12 and [uv](https://docs.astral.sh/uv/). Install dependencies and run it locally:
+
+```sh
+uv sync --python 3.12 --locked
+uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
+```
+
+Open `http://127.0.0.1:8000/docs` for the API documentation. Run tests and lint with:
+
+```sh
+uv run --locked pytest
+uv run --locked ruff check app tests
+uv run --locked ruff format --check app tests
+```
+
+The API has no authentication and is intended for local use only. Todos are held in one process's memory and are lost on restart; use a single worker.
+
+For a local container:
+
+```sh
+docker build -t local-todo-api .
+docker run --rm -p 127.0.0.1:8000:8000 local-todo-api
+```
+
+`GET /health` reports whether the process can respond. The API emits JSON lifecycle and request logs without request bodies or URLs; each response has a generated `X-Request-ID` header.
+
 ## Resources
 
 - [GitHub repository](https://github.com/jeff-gitcode/crewai-demo)
