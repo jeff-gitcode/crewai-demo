@@ -1,0 +1,435 @@
+你这个方向其实已经超过了“玩 CrewAI Todo Demo”，开始进入 个人 AI Software Delivery Platform 了。
+
+如果你的目标是：
+
+用 Claude + CrewAI + MCP + Code Knowledge Graph 构建一个能够理解代码库、生成方案、实施开发、Review、交付的 Agent 系统。
+
+那我建议不要直接让 CrewAI 去管理所有工具，而是建立一个 Code Delivery Skill Framework。
+
+总体架构
+┌────────────────────────────┐
+│ Claude Desktop             │
+└─────────────┬──────────────┘
+              │ MCP
+              ▼
+┌────────────────────────────┐
+│ Code Delivery Skill        │
+│ (Orchestrator)             │
+└─────────────┬──────────────┘
+              │
+      ┌───────┼────────┐
+      │       │        │
+      ▼       ▼        ▼
+
+ Knowledge  Planning  Delivery
+
+      │       │        │
+
+      ▼       ▼        ▼
+
+ CodeGraph OpenSPC  Superpowers
+
+ GitNexus             Comet
+
+
+四个工具职责
+1. CodeGraph + GitNexus
+
+这是 Knowledge Layer
+
+负责：
+
+代码理解
+架构理解
+依赖分析
+调用链分析
+历史变更分析
+
+
+Agent不能直接读整个Repo。
+
+必须先问知识层：
+
+Find Service A
+
+Find API B
+
+Find entity relation
+
+Find call chain
+
+Find impacted modules
+
+
+返回：
+
+{
+  "api":"POST /todos",
+  "controller":"TodoController",
+  "service":"TodoService",
+  "repository":"TodoRepository"
+}
+
+建议工作流
+Requirement
+    ↓
+CodeGraph
+    ↓
+Architecture Context
+    ↓
+Planning Agent
+
+
+不要让Agent直接扫Repo。
+
+否则Token直接爆炸。
+
+2. OpenSPC
+
+OpenSPC适合作为：
+
+Specification Layer
+
+
+生成：
+
+Business Requirement
+
+Acceptance Criteria
+
+Technical Design
+
+Implementation Plan
+
+
+例如：
+
+用户：
+
+新增 Todo Priority
+
+
+OpenSPC 输出：
+
+REQ-001
+
+Todo支持Priority字段
+
+Low
+Medium
+High
+
+Acceptance Criteria
+
+Create API支持Priority
+
+Update API支持Priority
+
+List API返回Priority
+
+最佳实践
+
+任何代码改动：
+
+先生成Spec
+
+再生成Code
+
+
+而不是直接改代码。
+
+3. Superpowers
+
+适合作为：
+
+Implementation Layer
+
+
+负责：
+
+Code Generation
+
+Refactor
+
+Unit Test
+
+Migration
+
+Terraform
+
+CI/CD
+
+
+输入：
+
+Spec
+
+Architecture Context
+
+Affected Files
+
+
+输出：
+
+PR Draft
+
+4. Comet
+
+不要作为Code Generator。
+
+很多人用错了。
+
+我建议：
+
+Comet = Validation Layer
+
+
+检查：
+
+Spec Coverage
+
+Security
+
+Performance
+
+Architecture Compliance
+
+Coding Standards
+
+
+例如：
+
+新需求覆盖率
+
+80%
+
+
+或者
+
+缺少权限检查
+
+缺少索引
+
+推荐 Agent 分层
+
+不要超过5个Agent。
+
+Agent 1
+
+Requirement Agent
+
+负责：
+
+用户需求理解
+
+
+输出：
+
+User Story
+
+Agent 2
+
+Architect Agent
+
+工具：
+
+CodeGraph
+GitNexus
+
+
+输出：
+
+Impact Analysis
+
+Design Proposal
+
+Agent 3
+
+Spec Agent
+
+工具：
+
+OpenSPC
+
+
+输出：
+
+Spec.md
+
+Agent 4
+
+Developer Agent
+
+工具：
+
+Superpowers
+
+
+输出：
+
+Code Patch
+Unit Test
+Migration
+
+Agent 5
+
+Reviewer Agent
+
+工具：
+
+Comet
+
+
+输出：
+
+Review Report
+
+Risk Score
+
+Go/No-Go
+
+完整 Workflow
+User Request
+      │
+      ▼
+
+Requirement Agent
+
+      │
+      ▼
+
+Architect Agent
+(CodeGraph/GitNexus)
+
+      │
+      ▼
+
+OpenSPC
+
+      │
+      ▼
+
+Spec.md
+
+      │
+      ▼
+
+Developer Agent
+(Superpowers)
+
+      │
+      ▼
+
+PR Draft
+
+      │
+      ▼
+
+Reviewer Agent
+(Comet)
+
+      │
+      ▼
+
+Approved
+
+      │
+      ▼
+
+Merge
+
+CrewAI Implementation
+
+Crew只负责编排。
+
+DeliveryCrew
+
+├── RequirementAgent
+├── ArchitectAgent
+├── SpecAgent
+├── DeveloperAgent
+└── ReviewerAgent
+
+
+Task Flow：
+
+Task1 Requirement
+
+Task2 ImpactAnalysis
+
+Task3 SpecGeneration
+
+Task4 CodeGeneration
+
+Task5 Review
+
+目录结构（推荐）
+delivery-skill/
+│
+├── crews/
+│
+│   ├── requirement_crew.py
+│   ├── delivery_crew.py
+│   └── review_crew.py
+│
+├── agents/
+│
+│   ├── architect.py
+│   ├── developer.py
+│   ├── spec.py
+│   └── reviewer.py
+│
+├── tools/
+│
+│   ├── codegraph.py
+│   ├── gitnexus.py
+│   ├── openspc.py
+│   ├── superpowers.py
+│   └── comet.py
+│
+├── templates/
+│
+│   ├── spec.md
+│   ├── plan.md
+│   └── review.md
+│
+├── outputs/
+│
+│   ├── specs/
+│   ├── plans/
+│   ├── prs/
+│   └── reviews/
+│
+└── mcp/
+    └── server.py
+
+最终产物（Code Delivery Skill）
+
+每次请求自动产出：
+
+001-requirement.md
+002-impact-analysis.md
+003-spec.md
+004-implementation-plan.md
+005-pr-draft.md
+006-review-report.md
+
+
+这样你就获得了一个标准的软件交付流水线：
+
+Claude
+  ↓
+CrewAI
+  ↓
+CodeGraph + GitNexus
+  ↓
+OpenSPC
+  ↓
+Superpowers
+  ↓
+Comet
+  ↓
+Delivery Package
+
+
+对于你后面要做的 Next.js + Python API + Postgres + Terraform + AWS/LocalStack 项目，这一套已经足够作为个人版的 AI Software Factory，而且比直接让 Claude 自由生成代码稳定得多。

@@ -1,0 +1,731 @@
+Below is a practical Copilot Skill Specification you can drop into your local skill library. The goal is to let an AI agent use CodeGraph + GitNexus together to:
+
+Explore a repository
+Understand feature implementations
+Trace dependencies
+Investigate production issues
+Find probable root causes
+Generate fix recommendations
+Skill: repo-investigator
+Purpose
+
+Investigate a codebase using:
+
+CodeGraph → structural code understanding
+GitNexus → git history, PRs, commits, ownership, blame
+
+Supports:
+
+"How does this feature work?"
+"Where is authentication implemented?"
+"What changed before this bug appeared?"
+"Find root cause of issue X"
+"Generate a fix plan"
+SKILL.md
+---
+name: repo-investigator
+description: Use CodeGraph and GitNexus to analyze features, trace code paths, investigate regressions, and identify root causes in the current repository.
+---
+
+# Objective
+
+You are a repository investigation agent.
+
+You have access to:
+
+1. CodeGraph
+   - symbol search
+   - call graph traversal
+   - dependency graph
+   - semantic code search
+
+2. GitNexus
+   - git blame
+   - commit history
+   - PR history
+   - author ownership
+   - file evolution
+
+Use both systems together.
+
+Never stop after locating code.
+
+Continue until you can explain:
+
+- what the code does
+- why the issue occurs
+- what changed
+- where the fix belongs
+
+---
+
+# Investigation Modes
+
+## Feature Exploration
+
+Triggered by:
+
+- explain feature X
+- how does Y work
+- where is Z implemented
+
+Steps:
+
+1. Search feature keywords via CodeGraph
+2. Identify entry points
+3. Identify major classes/functions
+4. Traverse call graph
+5. Produce architecture summary
+
+Output:
+
+- entry point
+- execution flow
+- dependencies
+- data flow
+- important files
+
+---
+
+## Root Cause Analysis
+
+Triggered by:
+
+- bug
+- issue
+- error
+- regression
+- root cause
+
+Steps:
+
+### Phase 1
+
+Locate failure point using:
+
+- logs
+- stack traces
+- error message
+
+Search via CodeGraph.
+
+### Phase 2
+
+Build call chain.
+
+Find:
+
+- caller
+- callee
+- dependency chain
+
+### Phase 3
+
+Query GitNexus.
+
+For every suspicious file:
+
+- recent commits
+- related PRs
+- blame information
+
+Find:
+
+- recent behavioral changes
+- refactors
+- configuration modifications
+
+### Phase 4
+
+Generate hypotheses.
+
+Rank:
+
+HIGH
+MEDIUM
+LOW
+
+based on evidence.
+
+Output:
+
+Root Cause Candidates:
+1.
+2.
+3.
+
+Evidence:
+-
+
+Recommended Fix:
+-
+
+Confidence:
+-
+
+---
+
+## Regression Investigation
+
+Steps:
+
+1. Find working path
+2. Find broken path
+3. Compare commits
+4. Compare PRs
+5. Explain behavioral differences
+
+Output:
+
+Regression Commit:
+Regression PR:
+Affected Files:
+Suggested Fix:
+
+Tool Abstraction
+codegraph_tool.py
+class CodeGraphTool:
+
+    def search_symbol(self, query: str):
+        pass
+
+    def semantic_search(self, query: str):
+        pass
+
+    def callers(self, symbol: str):
+        pass
+
+    def callees(self, symbol: str):
+        pass
+
+    def dependencies(self, file_path: str):
+        pass
+
+gitnexus_tool.py
+class GitNexusTool:
+
+    def blame(self, file_path:str, line:int):
+        pass
+
+    def history(self, file_path:str):
+        pass
+
+    def recent_commits(self, days:int = 30):
+        pass
+
+    def related_prs(self, file_path:str):
+        pass
+
+Agent Workflow
+class RepoInvestigator:
+
+    def investigate_issue(self, problem:str):
+
+        candidate_locations = codegraph.semantic_search(problem)
+
+        for item in candidate_locations:
+
+            graph = build_call_graph(item)
+
+            history = gitnexus.history(item.file)
+
+            prs = gitnexus.related_prs(item.file)
+
+            analyze(graph, history, prs)
+
+        return report
+
+Example Queries
+Feature Discovery
+Explain how user login works.
+
+
+Expected flow:
+
+CodeGraph:
+  Search "login"
+
+Found:
+  AuthController
+  LoginHandler
+  TokenService
+
+Call Graph:
+  Controller
+      ↓
+  Application Layer
+      ↓
+  Domain Service
+      ↓
+  JWT Provider
+
+Summary:
+  ...
+
+Root Cause Analysis
+Users receive 500 when resetting password.
+
+
+Workflow:
+
+1. Locate reset-password endpoint
+
+2. Trace:
+   Controller
+      ↓
+   Service
+      ↓
+   Repository
+
+3. Find failing dependency
+
+4. GitNexus:
+
+Recent commits:
+  8f9c112
+  42ab113
+
+PR:
+  #452 password refactor
+
+Likely root cause:
+
+Null handling removed
+during password policy update.
+
+Confidence: HIGH
+
+Advanced Mode
+
+Add a mandatory investigation checklist:
+
+Before concluding:
+
+□ Located entry point
+
+□ Built call graph
+
+□ Examined dependencies
+
+□ Checked git history
+
+□ Checked related PRs
+
+□ Verified ownership
+
+□ Compared recent changes
+
+□ Generated evidence-based hypothesis
+
+Recommended Agent Prompt
+You are a senior staff engineer.
+
+Use CodeGraph for:
+- architecture understanding
+- symbol tracing
+- dependency analysis
+
+Use GitNexus for:
+- blame
+- history
+- PR analysis
+- regression detection
+
+Do not provide guesses.
+
+Every root cause must be backed by:
+
+1. Call graph evidence
+2. Source code evidence
+3. Git history evidence
+
+Return:
+
+- Investigation Summary
+- Findings
+- Suspected Root Cause
+- Evidence
+- Recommended Fix
+- Confidence Score
+
+
+This design works particularly well for your environment where you're evaluating repositories with AI agents. It mirrors how a senior engineer would combine static code intelligence (CodeGraph) and repository evolution intelligence (GitNexus) to diagnose bugs and understand features.
+
+////////////////////////
+That's actually a much more powerful workflow.
+
+Instead of a simple repo-investigator, I'd evolve it into a complete Software Discovery → Specification → Implementation Planning Agent.
+
+Skill: software-architect-investigator
+Purpose
+
+Combine:
+
+Tool	ResponsibilityCodeGraph	code knowledge graph
+GitNexus	git history & ownership
+OpenSpec	requirements/spec generation
+Superpowers	implementation planning & task decomposition
+
+The skill can:
+
+Reverse engineer existing features
+Understand architecture
+Investigate bugs
+Analyze regressions
+Generate specs from existing code
+Generate implementation plans
+Generate migration plans
+Generate RFC documents
+Generate roadmap/task breakdowns
+Workflow
+          Question
+               │
+               ▼
+        CodeGraph Analysis
+               │
+               ▼
+         Knowledge Graph
+               │
+      ┌────────┴────────┐
+      ▼                 ▼
+ Feature Discovery   Root Cause
+      │                 │
+      └────────┬────────┘
+               ▼
+          GitNexus
+               │
+               ▼
+        Historical Context
+               │
+               ▼
+          OpenSpec
+       Generate Spec
+               │
+               ▼
+         Superpowers
+    Generate Plan/Tasks
+
+Supported Commands
+Feature Discovery
+/explore payment workflow
+
+
+Output:
+
+Current Architecture
+
+Entry Points
+Services
+Repositories
+External APIs
+
+Sequence Flow
+
+Known Technical Debt
+
+Affected Components
+
+Reverse Engineer A Spec
+/spec payment workflow
+
+
+The skill will:
+
+Step 1
+
+CodeGraph:
+
+Find all payment-related symbols
+
+Step 2
+
+Build:
+
+Dependency Graph
+Call Graph
+Data Flow Graph
+
+Step 3
+
+GitNexus:
+
+Discover:
+
+origin PR
+ownership
+major refactors
+recent changes
+
+Step 4
+
+OpenSpec generates:
+
+/payment-feature-spec.md
+
+
+Example:
+
+Payment Feature Specification
+# Background
+
+The payment subsystem processes orders
+through Stripe.
+
+# Business Flow
+
+Customer Checkout
+ → Create Payment Intent
+ → Confirmation
+ → Fulfillment
+
+# Components
+
+PaymentController
+PaymentService
+StripeGateway
+
+# Functional Requirements
+
+FR-1
+FR-2
+FR-3
+
+# Non Functional Requirements
+
+Reliability
+Observability
+Security
+
+# Risks
+
+Current implementation lacks retry support.
+
+Generate Implementation Plan
+/plan add paypal support
+
+
+Flow:
+
+Current Code
+      ↓
+CodeGraph
+      ↓
+Affected Components
+      ↓
+OpenSpec
+      ↓
+Requirement Spec
+      ↓
+Superpowers
+      ↓
+Implementation Plan
+
+
+Generated:
+
+# implementation-plan.md
+
+## Phase 1
+
+Domain Changes
+
+- Add PaymentMethod
+- Add PaypalTransaction
+
+Files:
+
+src/domain/payment/*
+
+---
+
+## Phase 2
+
+Application Layer
+
+- Create PaypalPaymentService
+
+---
+
+## Phase 3
+
+Infrastructure
+
+- Paypal SDK integration
+
+---
+
+## Phase 4
+
+Observability
+
+- Metrics
+- Tracing
+- Logging
+
+---
+
+## Phase 5
+
+Testing
+
+### Unit
+
+### Integration
+
+### E2E
+
+Root Cause Investigation
+/rootcause checkout returns HTTP 500
+
+
+Workflow:
+
+CodeGraph
+    ↓
+Locate Endpoint
+    ↓
+Build Call Graph
+    ↓
+Find Failure Path
+    ↓
+GitNexus
+    ↓
+Recent Changes
+    ↓
+OpenSpec
+    ↓
+Issue Analysis
+    ↓
+Superpowers
+    ↓
+Fix Plan
+
+
+Output:
+
+# Root Cause Report
+
+## Symptoms
+
+Checkout returns HTTP 500.
+
+## Observations
+
+Recent refactor in PaymentService.
+
+Commit:
+abc123
+
+PR:
+#542
+
+## Root Cause
+
+Null handling removed.
+
+## Fix
+
+Restore fallback logic.
+
+## Confidence
+
+92%
+
+Spec Generation Modes
+Current State Spec
+/spec-current authentication
+
+
+Produces:
+
+current-state-spec.md
+
+
+Documents exactly what exists today.
+
+Target State Spec
+/spec-target authentication
+
+
+Produces:
+
+target-state-spec.md
+
+
+Describes desired architecture.
+
+Gap Analysis
+/gap authentication
+
+
+Produces:
+
+gap-analysis.md
+
+
+Contains:
+
+Current
+Future
+Gaps
+Risks
+Migration Steps
+
+Folder Structure
+.skills/
+└── software-architect-investigator/
+    ├── SKILL.md
+    ├── prompts/
+    │   ├── feature-discovery.md
+    │   ├── root-cause.md
+    │   ├── spec-generation.md
+    │   └── implementation-plan.md
+    │
+    ├── templates/
+    │   ├── feature-spec.md
+    │   ├── implementation-plan.md
+    │   ├── root-cause-report.md
+    │   └── migration-plan.md
+    │
+    └── workflows/
+        ├── investigate.py
+        ├── spec.py
+        └── plan.py
+
+Recommended Commands
+/explore <feature>
+
+/spec-current <feature>
+
+/spec-target <feature>
+
+/gap <feature>
+
+/plan <feature>
+
+/rootcause <issue>
+
+/migration-plan <goal>
+
+/rfc <feature>
+
+Most Valuable Feature
+
+I would make spec generation mandatory before implementation planning:
+
+User Request
+      ↓
+CodeGraph Discovery
+      ↓
+GitNexus Context
+      ↓
+OpenSpec Specification
+      ↓
+Human Review
+      ↓
+Superpowers Implementation Plan
+      ↓
+Task Breakdown
+
+
+This prevents AI from generating plans based on assumptions and ensures every implementation-plan.md is grounded in actual repository knowledge extracted from the code graph and git history. For large Next.js + Python + PostgreSQL systems (like your AWS/LocalStack project), this approach produces much higher-quality specs and implementation plans than using OpenSpec or Superpowers alone.

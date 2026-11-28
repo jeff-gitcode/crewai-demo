@@ -1,0 +1,344 @@
+If your goal is:
+
+"Use CrewAI for one day, build something real, call it from Claude, and learn the workflow quickly"
+
+then don't build a full production Todo app.
+
+Build a Todo API Generator Crew instead.
+
+In one day you'll learn:
+
+CrewAI agents
+Tasks
+Tools
+LLM orchestration
+FastAPI
+Claude integration
+Multi-agent workflow
+
+without getting buried in infrastructure.
+
+Day Plan
+Phase 1 (1 hour)
+
+Create project
+
+mkdir crewai-todo-demo
+cd crewai-todo-demo
+
+python -m venv .venv
+source .venv/bin/activate
+
+pip install crewai
+pip install fastapi uvicorn
+pip install pydantic
+pip install httpx
+
+
+Structure:
+
+crewai-todo-demo
+│
+├── api/
+│   └── app.py
+│
+├── crew/
+│   ├── agents.py
+│   ├── tasks.py
+│   └── crew.py
+│
+├── domain/
+│   └── todo.py
+│
+└── requirements.txt
+
+Phase 2
+Build simple Todo API
+domain/todo.py
+from pydantic import BaseModel
+
+class Todo(BaseModel):
+    id: int
+    title: str
+    completed: bool = False
+
+api/app.py
+from fastapi import FastAPI
+from domain.todo import Todo
+
+app = FastAPI()
+
+todos = []
+
+@app.get("/todos")
+def get_todos():
+    return todos
+
+@app.post("/todos")
+def create(todo: Todo):
+    todos.append(todo)
+    return todo
+
+
+Run
+
+uvicorn api.app:app --reload
+
+
+Test
+
+curl localhost:8000/todos
+
+
+Done.
+
+Phase 3
+
+Now add CrewAI
+
+agents.py
+from crewai import Agent
+
+planner = Agent(
+    role="Todo Planner",
+    goal="Understand user's todo request",
+    backstory="You are a productivity expert."
+)
+
+developer = Agent(
+    role="Todo Manager",
+    goal="Manage todo items",
+    backstory="You maintain task lists."
+)
+
+tasks.py
+from crewai import Task
+from agents import planner, developer
+
+analyze_request = Task(
+    description="""
+    Analyze the todo request.
+    Return actionable task information.
+    """,
+    agent=planner,
+)
+
+create_todo_task = Task(
+    description="""
+    Create a todo item.
+    """,
+    agent=developer,
+)
+
+crew.py
+from crewai import Crew
+from agents import planner, developer
+from tasks import analyze_request, create_todo_task
+
+todo_crew = Crew(
+    agents=[planner, developer],
+    tasks=[
+        analyze_request,
+        create_todo_task
+    ]
+)
+
+Phase 4
+
+Expose Crew via API
+
+Add endpoint:
+
+from crew.crew import todo_crew
+
+@app.post("/ai/todo")
+def ai_todo(request:str):
+
+    result = todo_crew.kickoff(
+        inputs={
+            "request": request
+        }
+    )
+
+    return {
+        "result": str(result)
+    }
+
+
+Now:
+
+POST /ai/todo
+
+{
+  "request":"remind me to study terraform tomorrow"
+}
+
+
+Crew analyzes and returns structured todo.
+
+Phase 5
+
+Add a Tool
+
+CrewAI becomes interesting when agents can use tools.
+
+Create:
+
+from crewai.tools import tool
+
+@tool
+def list_todos():
+    """
+    Get all todos
+    """
+    return [
+        "Study Terraform",
+        "Learn CrewAI"
+    ]
+
+
+Attach:
+
+manager = Agent(
+    role="Todo Manager",
+    tools=[list_todos]
+)
+
+
+Now agents can query existing tasks before creating duplicates.
+
+Phase 6
+
+Call from Claude Desktop
+
+Use MCP.
+
+Install:
+
+pip install fastmcp
+
+
+Create:
+
+from fastmcp import FastMCP
+
+mcp = FastMCP("todo")
+
+
+Tool:
+
+@mcp.tool()
+def create_todo(task: str):
+    return requests.post(
+        "http://localhost:8000/ai/todo",
+        json={"request": task}
+    ).json()
+
+
+Run:
+
+python mcp_server.py
+
+
+Claude Desktop config:
+
+{
+  "mcpServers": {
+    "todo": {
+      "command": "python",
+      "args": [
+        "/path/mcp_server.py"
+      ]
+    }
+  }
+}
+
+
+Now Claude can invoke your CrewAI workflow directly.
+
+Better Architecture (What I'd Actually Build)
+
+Since you're an engineer and already working with:
+
+Next.js
+Python API
+Postgres
+Terraform
+LocalStack
+
+I'd spend the day building this:
+
+Claude Desktop
+       │
+       ▼
+MCP Server
+       │
+       ▼
+CrewAI
+       │
+ ┌─────┴─────┐
+ ▼           ▼
+
+Planner    Executor
+ Agent      Agent
+
+       │
+       ▼
+
+FastAPI
+
+       │
+       ▼
+
+Postgres
+
+Agent 1
+
+Planner
+
+Input:
+
+I need to learn AWS this week
+
+
+Output:
+
+[
+  "Learn IAM",
+  "Learn S3",
+  "Learn Lambda"
+]
+
+Agent 2
+
+Executor
+
+Calls API
+
+POST /todos
+
+
+for each task.
+
+Agent 3 (optional)
+
+Reviewer
+
+Checks:
+
+duplicates
+missing dates
+priority
+End-of-Day Deliverables
+
+By the end of one day, aim to have:
+
+✅ FastAPI Todo API
+✅ CrewAI with 2 agents
+✅ 1 custom tool
+✅ Postgres optional
+✅ MCP server
+✅ Claude Desktop integration
+✅ Prompt: "Plan my AWS study week"
+
+This gives you a complete AI-agent stack that's small enough to finish in a day and realistic enough to expand later into a personal productivity assistant.

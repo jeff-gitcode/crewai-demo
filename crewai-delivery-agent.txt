@@ -1,0 +1,393 @@
+The key insight is:
+
+Don't try to recreate a "Skill" as a single CrewAI agent.
+
+Instead, map the skill into a multi-agent delivery pipeline, where each agent owns a specific responsibility and uses specific tools.
+
+A lot of people build CrewAI like:
+
+Agent(
+  role="Senior Software Engineer",
+  goal="Do everything"
+)
+
+
+This works for demos but fails on real repositories because the agent loses context, hallucinates architecture, and produces inconsistent changes.
+
+How I Would Model Your Code Delivery Skill
+Agent 1: Discovery Agent
+
+Purpose:
+
+Understand the codebase
+Find impacted files
+Build architecture context
+
+
+Tools:
+
+CodeGraph
+GitNexus
+
+
+Input:
+
+Add Todo Priority support
+
+
+Output:
+
+{
+  "impacted_files": [
+    "Todo.ts",
+    "TodoController.ts",
+    "TodoService.ts"
+  ],
+  "call_chain": [
+    "Controller",
+    "Service",
+    "Repository"
+  ]
+}
+
+
+CrewAI:
+
+discovery_agent = Agent(
+    role="Software Discovery Engineer",
+    goal="Understand repository architecture and impacted modules",
+    tools=[
+        codegraph_tool,
+        gitnexus_tool
+    ]
+)
+
+Agent 2: Architect Agent
+
+Purpose:
+
+Convert requirement into design
+
+
+Tools:
+
+CodeGraph
+OpenSPC
+
+
+Input:
+
+Requirement
+Impact Analysis
+
+
+Output:
+
+# Design
+
+Add Priority enum
+
+Enum:
+- LOW
+- MEDIUM
+- HIGH
+
+Affected APIs:
+
+POST /todos
+PUT /todos/{id}
+
+Database Changes:
+
+ALTER TABLE todo ...
+
+
+CrewAI:
+
+architect_agent = Agent(
+    role="Principal Architect",
+    goal="Create implementation design using existing architecture",
+    tools=[
+        codegraph_tool,
+        openspc_tool
+    ]
+)
+
+Agent 3: Specification Agent
+
+Purpose:
+
+Generate a formal spec.
+
+Tools:
+
+OpenSPC
+
+
+Output:
+
+Acceptance Criteria
+
+AC1
+
+Todo supports priority
+
+AC2
+
+Todos returned with priority
+
+AC3
+
+Priority persisted
+
+
+CrewAI:
+
+spec_agent = Agent(
+    role="Specification Writer",
+    goal="Generate implementation specification",
+    tools=[
+        openspc_tool
+    ]
+)
+
+Agent 4: Developer Agent
+
+This is where Superpowers belongs.
+
+Purpose:
+
+Write code
+Write unit tests
+Generate migration
+
+
+Tools:
+
+Superpowers
+CodeGraph
+
+
+CrewAI:
+
+developer_agent = Agent(
+    role="Senior Software Engineer",
+    goal="Implement approved specification",
+    tools=[
+        superpowers_tool,
+        codegraph_tool
+    ]
+)
+
+
+Output:
+
+{
+  "files_modified": [
+    "todo.controller.ts",
+    "todo.service.ts"
+  ]
+}
+
+Agent 5: Reviewer Agent
+
+This is where Comet belongs.
+
+Purpose:
+
+Review changes
+Find risks
+Validate spec coverage
+
+
+Tools:
+
+Comet
+CodeGraph
+
+
+CrewAI:
+
+reviewer_agent = Agent(
+    role="Staff Engineer Reviewer",
+    goal="Ensure implementation satisfies requirements",
+    tools=[
+        comet_tool,
+        codegraph_tool
+    ]
+)
+
+
+Output:
+
+Coverage 95%
+
+Missing:
+
+- no validation for invalid priority
+
+Recommendation:
+
+Add enum check
+
+Agent 6 (Optional): Delivery Agent
+
+Purpose:
+
+Create delivery package.
+
+Generate:
+
+plan.md
+spec.md
+implementation.md
+review.md
+release-note.md
+
+
+This is surprisingly useful for enterprise work.
+
+Crew Task Flow
+Task(
+    description="Analyze request",
+    agent=discovery_agent
+)
+
+Task(
+    description="Create design",
+    agent=architect_agent
+)
+
+Task(
+    description="Generate specification",
+    agent=spec_agent
+)
+
+Task(
+    description="Implement specification",
+    agent=developer_agent
+)
+
+Task(
+    description="Review implementation",
+    agent=reviewer_agent
+)
+
+Task(
+    description="Prepare delivery package",
+    agent=delivery_agent
+)
+
+Better: Hierarchical Crew
+
+For a real repository, don't use sequential only.
+
+Use:
+
+Crew(
+    process=Process.hierarchical
+)
+
+
+Manager:
+
+manager_agent = Agent(
+    role="Engineering Manager",
+    goal="Deliver requested feature safely"
+)
+
+
+Flow:
+
+Manager
+    │
+    ├── Discovery
+    │
+    ├── Architect
+    │
+    ├── Spec
+    │
+    ├── Developer
+    │
+    └── Reviewer
+
+
+This resembles how a real engineering team works.
+
+What Each Tool Should Be Allowed To Do
+
+A common mistake is giving every tool to every agent.
+
+Don't.
+
+Discovery Agent
+✅ CodeGraph
+✅ GitNexus
+
+❌ Superpowers
+❌ Comet
+
+Architect Agent
+✅ CodeGraph
+✅ OpenSPC
+
+❌ Superpowers
+
+Developer Agent
+✅ Superpowers
+✅ CodeGraph
+
+❌ Comet
+
+Reviewer Agent
+✅ Comet
+✅ CodeGraph
+
+❌ Superpowers
+
+
+This separation dramatically improves quality.
+
+What I Would Actually Build For Your Situation
+
+Since you're building toward a Claude + MCP + CrewAI software factory, I'd define a reusable skill:
+
+Code Delivery Skill
+│
+├── Discovery Agent
+├── Architect Agent
+├── Specification Agent
+├── Developer Agent
+├── Reviewer Agent
+└── Delivery Agent
+
+
+And every request goes through:
+
+Requirement
+ ↓
+Discovery
+ ↓
+Architecture
+ ↓
+Specification
+ ↓
+Implementation
+ ↓
+Review
+ ↓
+Delivery Package
+
+
+The output artifacts should always be:
+
+001-requirement.md
+002-impact-analysis.md
+003-design.md
+004-spec.md
+005-implementation.md
+006-review.md
+007-release-notes.md
+
+
+This gives you a repeatable, auditable workflow that behaves much closer to a real software-delivery skill than a single "coding agent", and it scales well from your simple Todo API all the way to your planned Next.js + Python + Postgres + Terraform projects.
