@@ -1,0 +1,16 @@
+{
+  "name": "crewai-demo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Python Todo API, CrewAI SDLC orchestration, and Playwright/TesterArmy E2E tooling.",
+  "scripts": {
+    "testerarmy": "testerarmy",
+    "testerarmy:status": "testerarmy status --json",
+    "testerarmy:help": "testerarmy --help",
+    "browser:test": "uv run --locked pytest -q -m browser"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "testerarmy": "0.10.2"
+  }
+}

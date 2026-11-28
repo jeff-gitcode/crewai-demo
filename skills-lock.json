@@ -57,6 +57,13 @@
       "sourceType": "github",
       "skillPath": "skills/test-crewai-project/SKILL.md",
       "computedHash": "208c0d1dac12c6448eeb2f79ef332ca7cb3bc3cf444c8bee8f49df41e8fb37d5"
+    },
+    "testerarmy-cli": {
+      "source": "e2e-inc/cli",
+      "commit": "1b37d33560590827567e6a9d2e52821a72dd2d07",
+      "sourceType": "github",
+      "skillPath": "skills/testerarmy-cli/SKILL.md",
+      "computedHash": "4a9256a5f968532e64b78ebb8b8ae545c235a0428617cf4c02a072039c6b8a59"
     }
   }
 }

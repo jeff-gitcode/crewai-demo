@@ -177,6 +177,33 @@ the pytest configuration uses `--video=on`. Screenshots are captured on
 failure. Playwright artifacts (`test-results/` and `playwright-report/`) are
 ignored.
 
+### TesterArmy E2E
+
+TesterArmy is installed as a project-local dev dependency and provides the
+`testerarmy`/`ta` cloud CLI:
+
+```sh
+npm ci
+npm run testerarmy -- --version
+npm run testerarmy:status
+```
+
+No TesterArmy credentials are configured. To run cloud-managed tests, first
+authenticate interactively:
+
+```sh
+npm run testerarmy -- auth
+```
+
+For CI, set `TESTERARMY_API_KEY` as a secret and keep the value out of the
+repository. Cloud runs require a cloud-reachable URL; TesterArmy cannot
+directly reach this project's local `127.0.0.1` server.
+
+The TesterArmy MCP server is registered in `.mcp.json` for project-level
+GitHub Copilot CLI and VS Code sessions. It signs in through OAuth on first
+use. Playwright remains useful for offline browser verification, while
+TesterArmy manages persistent cloud QA coverage.
+
 ## Container
 
 ```sh
