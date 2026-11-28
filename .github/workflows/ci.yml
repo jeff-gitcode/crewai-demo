@@ -38,6 +38,13 @@ jobs:
         run: uv run --locked playwright install --with-deps chromium
       - name: Browser smoke test
         run: uv run --locked pytest -q -m browser
+      - name: Install local E2E browser
+        run: npx @e2e-dev/web install chromium --with-deps
+      - name: Verify and run local E2E
+        run: |
+          npm run e2e:doctor
+          npm run e2e:list
+          npm run e2e:test -- --reporter=list
       - name: Audit locked dependencies
         run: |
           set -o pipefail

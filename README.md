@@ -204,6 +204,25 @@ GitHub Copilot CLI and VS Code sessions. It signs in through OAuth on first
 use. Playwright remains useful for offline browser verification, while
 TesterArmy manages persistent cloud QA coverage.
 
+### TesterArmy local E2E runner
+
+The repository also includes the current open E2E runner compatible with the
+TesterArmy local testing workflow. It runs with `@e2e-dev/web`, starts the
+FastAPI app from `e2e.config.ts`, and requires no AI model for exact UI tests:
+
+```sh
+npm ci
+npx @e2e-dev/web install chromium
+npm run e2e:doctor
+npm run e2e:list
+npm run e2e:test
+```
+
+`tests/todo-docs.e2e.ts` verifies the local OpenAPI documentation. Agent-driven
+steps may be added later only after explicitly selecting and authenticating an
+LLM provider. Exact local tests use Playwright-backed fixtures and require no
+TesterArmy cloud project.
+
 ## Container
 
 ```sh

@@ -19,6 +19,7 @@ htmlcov/
 .checkpoints/
 test-results/
 playwright-report/
+.e2e/
 
 # Node.js
 node_modules/
