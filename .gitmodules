@@ -1,3 +1,6 @@
 [submodule "tools/anthropic-skills"]
 	path = tools/anthropic-skills
 	url = https://github.com/anthropics/skills.git
+[submodule "tools/awesome-agent-skills"]
+	path = tools/awesome-agent-skills
+	url = https://github.com/VoltAgent/awesome-agent-skills.git
