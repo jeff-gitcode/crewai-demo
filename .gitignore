@@ -39,6 +39,7 @@ coverage/
 *.db
 .codegraph/
 .gitnexus/
+Orca*.AppImage
 
 # Editors and operating systems
 .vscode/
