@@ -25,6 +25,21 @@ A personal software-delivery workspace that combines CrewAI, Copilot custom skil
 | `jeff-realmaster-skill` | Search, inspect, compare, and summarize RealMaster listings in an authenticated Chrome session |
 | `jeff-web-search-skill` | Perform read-only website searches through the connected Chrome session |
 
+## Anthropic and External Skill Sources
+
+The repository includes selected Anthropic Agent Skills in `.github/skills/`:
+
+- Document processing: `docx`, `pdf`, `pptx`, `xlsx`, `doc-coauthoring`
+- Development: `frontend-design`, `mcp-builder`, `webapp-testing`, `claude-api`
+- Visual and creative: `canvas-design`, `algorithmic-art`, `theme-factory`, `slack-gif-creator`, `web-artifacts-builder`
+- Enterprise communication: `internal-comms`, `brand-guidelines`, `academy-guide`, `discernment-nudge`
+
+External catalog sources are cloned under `tools/`:
+
+- `tools/anthropic-skills`: official Anthropic Agent Skills and plugin metadata
+- `tools/awesome-claude-skills`: curated standalone and Composio-oriented Claude skills
+- `tools/awesome-agent-skills`: curated external Agent Skills reference catalog
+
 The skills are stored in `.github/skills/` for project use and can also be synchronized to `C:\Users\jeffl\.copilot\skills\` for user-level use.
 
 ## Step-by-Step SDLC Workflow
