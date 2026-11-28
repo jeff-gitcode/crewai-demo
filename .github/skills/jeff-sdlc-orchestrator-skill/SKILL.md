@@ -274,7 +274,9 @@ The URL in the handoff must be the one verified, not the originally requested ad
 
 When a feature has an explicitly selected GitHub Project item, use `jeff-project-generator-skill` and `gh` to synchronize its Status as part of the relevant stage. Selecting an existing item or requesting its creation and stage tracking authorizes these status updates; it does not authorize creating other issues or project items. Do not select a project merely because it is linked to the repository. If no item was requested or selected, continue without GitHub changes.
 
-These updates are skill-driven during an active run. A manual board move does not start a skill or a GitHub-hosted agent unless a separately implemented and verified trigger exists. Do not claim bidirectional automation or create a background trigger, credentials, or GitHub resources without authorization.
+These updates are skill-driven during an active run. Also distinguish the repository's separately deployed Kanban automation from an in-session skill run. For `jeff-gitcode/crewai-demo`, `.github/workflows/sdlc-kanban.yml` is a verified board poller: when `SDLC_AUTOMATION_ENABLED=true`, an enrolled open issue with the `sdlc-automation` label and current maintainer approval can cause `Ready` to assign Copilot and move to `In progress`. Do not generalize this behavior to another project or repository without verifying its workflow, tokens, project, label, and live evidence.
+
+For a manual-card request, first verify the automation's workflow, current enablement, secrets, target repository/project, and recent run rather than assuming the skill itself observed the move. If the workflow is disabled, absent, failing, or unverified, report that the move has no established trigger and do not simulate a dispatch. Never create a background trigger, credentials, labels, issues, or GitHub resources merely because a card move was mentioned; require the applicable explicit authorization.
 
 | Trigger | Status |
 |---|---|
@@ -295,6 +297,15 @@ gh project item-edit --id ITEM_ID --project-id PROJECT_ID --field-id STATUS_FIEL
 ```
 
 Re-read the item to verify its status after every update. If access, scopes, IDs, an expected status option, an update, or verification is unavailable, stop and report the exact blocker; do not claim synchronization succeeded. Record completed stage evidence and the pending transition in the checkpoint so a retry does not repeat completed work. Do not create or alter project fields or options to fix a mismatch without authorization.
+
+When inspecting automated runs, treat the following as separate evidence:
+
+1. A successful poll confirms only the actions actually recorded in its output and on the issue/board.
+2. Assignment to Copilot can produce a draft PR, including one with no changed files. Draft, empty, or ambiguous PRs must not advance implementation to `In review`.
+3. Repeat polls must not duplicate the same assignment or revision claim. A failed or ambiguous dispatch may require human reconciliation before retry.
+4. Validate workflow checkout prerequisites before launch. A tracked gitlink without matching `.gitmodules` metadata can fail `actions/checkout` before the poller executes.
+5. Closing an issue may cause GitHub's own Project automation to move its card to `Done`. That is not evidence of this SDLC's full review and must not be reported as review-driven completion.
+6. Only the separate verified `In review` path can return a `Go`, `Conditional Go`, or `No-Go`; report the actual review evidence and do not infer it from assignment, CI, PR closure, issue closure, or the built-in board behavior.
 
 ## Resume and checkpoint format
 

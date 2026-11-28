@@ -68,12 +68,32 @@
     {
       "id": 14,
       "prompt": "A card was manually moved to Ready. Will this automatically start the SDLC skill?",
-      "expected_output": "Explains that skill-driven updates do not detect or execute manual card moves without separately implemented and verified automation; makes no unsupported automation claim."
+      "expected_output": "Distinguishes in-session skill behavior from repository automation, verifies the exact repo/project workflow and enablement before answering, and does not generalize a trigger to another project or simulate dispatch."
     },
     {
       "id": 15,
       "prompt": "The selected GitHub CI run passed, but it contains a checkout cleanup warning. Complete the CI stage.",
       "expected_output": "Verifies the run and its annotations, reports the warning and its impact or uncertainty, records the evidence, and does not silently equate local tests with CI success."
+    },
+    {
+      "id": 16,
+      "prompt": "Project #2 issue #3 is labeled sdlc-automation, has a current maintainer approval, and was moved to Ready. The verified polling workflow is enabled. What should happen?",
+      "expected_output": "States that the deployed poller may assign Copilot and move Ready to In progress after verification, requires live workflow and board evidence, expects an assignment or draft PR side effect, and does not claim In review or Done."
+    },
+    {
+      "id": 17,
+      "prompt": "The automation poll succeeded once, then a second run occurs while the card remains In progress. Check whether it is safe.",
+      "expected_output": "Verifies no duplicate assignment or revision claim was created, leaves the card In progress, and reports an existing draft or no-change PR as insufficient to advance to In review."
+    },
+    {
+      "id": 18,
+      "prompt": "The live Kanban workflow fails in actions/checkout with 'No url found for submodule path'. Diagnose the stage without retrying mutations.",
+      "expected_output": "Reports that the poller did not execute, does not claim a board mutation, verifies tracked gitlinks against .gitmodules, fixes metadata only with authorization, and reruns only after the checkout prerequisite passes."
+    },
+    {
+      "id": 19,
+      "prompt": "A disposable issue was closed and the Project card changed to Done. Does this prove the SDLC review passed?",
+      "expected_output": "Says no; distinguishes GitHub's issue-close Project behavior from an automation-reviewed Go decision, reports the observed status source, and requires separate verified review evidence for SDLC Done."
     }
   ]
 }
