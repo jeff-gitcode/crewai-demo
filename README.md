@@ -15,8 +15,8 @@ Open `http://127.0.0.1:8000/docs` for the API documentation. Run tests and lint 
 
 ```sh
 uv run --locked pytest
-uv run --locked ruff check app tests
-uv run --locked ruff format --check app tests
+uv run --locked ruff check app automation tests
+uv run --locked ruff format --check app automation tests
 ```
 
 The API has no authentication and is intended for local use only. Todos are held in one process's memory and are lost on restart; use a single worker.
@@ -96,6 +96,10 @@ Use `jeff-sdlc-orchestrator-skill` to run one approved stage at a time:
 | Deploy | Infrastructure + observability skills | Explicitly approved apply, rollout, health, and rollback verification |
 
 The orchestrator saves a checkpoint and stops at specification, plan, backlog, implementation, CI, security, and deployment gates.
+
+When a GitHub Project item is explicitly selected, it verifies and synchronizes its Status: `Backlog` at creation, `Ready` after the backlog gate and plan approval, `In progress` at implementation start, `In review` after tests pass, and `Done` after a successful review. `Done` does not imply deployment. No project item is created unless requested.
+
+The separately prepared, disabled board-triggered workflow is documented in [SDLC Kanban automation](docs/sdlc/kanban-automation.md); activation and live verification require separate approval.
 
 ## Stage Commands
 

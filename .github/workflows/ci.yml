@@ -22,8 +22,8 @@ jobs:
           uv sync --locked
       - name: Lint and format
         run: |
-          uv run --locked ruff check app tests
-          uv run --locked ruff format --check app tests
+          uv run --locked ruff check app automation tests
+          uv run --locked ruff format --check app automation tests
       - name: Test
         run: uv run --locked pytest -q
       - name: Audit locked dependencies
