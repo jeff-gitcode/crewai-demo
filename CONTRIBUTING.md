@@ -20,10 +20,17 @@ The Todo API and test suite do not require the submodules. The submodules provid
 
 ```sh
 uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
-uv run --locked ruff check app automation tests
-uv run --locked ruff format --check app automation tests
+uv run --locked ruff check app automation crewai_app tests
+uv run --locked ruff format --check app automation crewai_app tests
 uv run --locked pytest -q
 docker build -t local-todo-api .
+```
+
+CrewAI can be verified without credentials:
+
+```sh
+uv run --locked crewai --version
+uv run --locked python -m crewai_app.config
 ```
 
 ## Change workflow

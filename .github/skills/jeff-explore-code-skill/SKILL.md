@@ -1,6 +1,6 @@
 ---
 name: jeff-explore-code-skill
-description: Use when Jeff asks to explore or reverse-engineer a repository, explain a feature, trace code paths, investigate dependencies or regressions, find a probable root cause, reverse-engineer a specification, analyze an implementation gap, generate an RFC or migration plan, or prepare an evidence-grounded fix or implementation plan. Combine CodeGraph structural analysis with Git history, blame, commits, pull requests, and ownership evidence, then use specification and planning workflows only after repository discovery.
+description: Use when Jeff asks to explore or reverse-engineer a repository, explain a feature, trace code paths, investigate dependencies or regressions, find a probable root cause, reverse-engineer a specification, analyze an implementation gap, generate or update an architecture Markdown document, generate an RFC or migration plan, or prepare an evidence-grounded fix or implementation plan. Combine CodeGraph structural analysis with Git history, blame, commits, pull requests, and ownership evidence, and use Mermaid diagrams for flows, architecture, state, and sequence views.
 ---
 
 # Jeff Code Exploration Skill
@@ -9,14 +9,14 @@ Investigate the repository as a senior engineer. Use available code intelligence
 
 For discovery, planning, specification, migration, or RFC requests, ground every conclusion in the repository:
 
-```text
-Question
-  -> CodeGraph discovery or targeted source search
-  -> Knowledge graph: entry points, call graph, dependencies, data flow
-  -> GitNexus or native Git/GitHub context
-  -> OpenSpec/current or target specification
-  -> Human review
-  -> Implementation plan and task breakdown
+```mermaid
+flowchart LR
+    Q[Question] --> D[CodeGraph or targeted source search]
+    D --> K[Knowledge: entry points, calls, dependencies, data flow]
+    K --> G[Git and GitHub history]
+    G --> S[Specification]
+    S --> R[Human review]
+    R --> P[Implementation plan and tasks]
 ```
 
 Do not generate implementation plans from assumptions. Reverse-engineer and specify current behavior before proposing target behavior or implementation tasks.
@@ -143,6 +143,49 @@ Use for `/plan <feature>` or requests such as “create an implementation plan,�
 
 Produce `implementation-plan.md` or the repository's established plan format.
 
+## Markdown artifact generation
+
+When Jeff asks to generate, append to, or update a Markdown file:
+
+1. Treat the file request as part of the investigation outcome, not as a
+   separate summary detached from the evidence.
+2. Prefer the requested path. If no path is supplied, use the repository's
+   established `docs/` location and name the artifact for its purpose.
+3. Append new evidence at the location Jeff requests, including “at the top.”
+   Preserve useful existing content and avoid replacing unrelated sections.
+4. Include the evidence, assumptions, unknowns, and affected components that the
+   artifact needs. Do not paste secrets, tokens, private URLs, or unrelated
+   session data.
+5. After writing, re-read the result and validate local file/code references.
+   For a documentation-only task, report the created or updated path; code tests
+   are not required unless the repository has documentation checks.
+
+## Diagrams
+
+Use a fenced `mermaid` block whenever the investigation needs a visual diagram
+for:
+
+- architecture or component relationships
+- call flow or data flow
+- request or process sequence
+- lifecycle or state transitions
+- deployment topology
+- migration phases
+
+Prefer the diagram type that matches the evidence:
+
+```text
+flowchart: component or data-flow relationships
+sequenceDiagram: time-ordered interactions
+stateDiagram-v2: lifecycle or status transitions
+graph: simple dependency relationships
+```
+
+Do not use box-drawing characters or ASCII arrows to simulate a diagram in
+Markdown. Mermaid is the default; use tables or prose when a diagram would add
+no useful information. Keep node names evidence-based and label uncertainty
+explicitly.
+
 ### Migration plan
 
 Use for `/migration-plan <goal>`:
@@ -227,7 +270,7 @@ Before concluding an investigation:
 
 Use this structure:
 
-```markdown
+````markdown
 # Investigation Summary
 
 ## Scope
@@ -239,7 +282,10 @@ Use this structure:
 1. ...
 
 ## Execution / Call Flow
-...
+```mermaid
+flowchart LR
+    A[Evidence-backed entry point] --> B[Next verified component]
+```
 
 ## Suspected Root Cause
 **Confidence:** HIGH | MEDIUM | LOW
@@ -256,7 +302,7 @@ Use this structure:
 
 ## Remaining Unknowns
 - ...
-```
+````
 
 For feature explanations, use the entry-point/execution/dependencies/data-flow format instead of a root-cause report.
 

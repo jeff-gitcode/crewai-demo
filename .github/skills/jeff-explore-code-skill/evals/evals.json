@@ -38,6 +38,26 @@
         "Traces the API to service to in-memory repository using the supplied source evidence.",
         "Does not claim CodeGraph, tests, durable persistence, or repository history was inspected."
       ]
+    },
+    {
+      "id": 8,
+      "prompt": "Explore the authentication architecture and append the report to the top of docs/auth-architecture.md.",
+      "expected_output": "Creates or updates the requested Markdown file in-place, prepends an evidence-grounded report, preserves unrelated existing content, and includes a Mermaid architecture or sequence diagram where visual structure helps.",
+      "expectations": [
+        "Writes to the requested docs/auth-architecture.md path and preserves unrelated existing sections.",
+        "Uses a fenced mermaid diagram instead of ASCII box-and-arrow art.",
+        "Grounds claims in source evidence and states unknowns."
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "Explain the order lifecycle and generate a Markdown document with a state diagram.",
+      "expected_output": "Produces an appropriately named Markdown artifact with a Mermaid stateDiagram-v2 derived from code evidence, plus prose for transitions, invalid states, and uncertainty.",
+      "expectations": [
+        "Uses Mermaid stateDiagram-v2 rather than an ASCII state diagram.",
+        "Does not invent transitions absent from repository evidence.",
+        "Validates the Markdown file and local references after writing."
+      ]
     }
   ]
 }

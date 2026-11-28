@@ -47,6 +47,69 @@ uv run --locked uvicorn app.main:app \
 
 Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for interactive OpenAPI documentation.
 
+## CrewAI
+
+CrewAI is installed in the project environment and as a `uv` CLI tool:
+
+```sh
+uv sync --python 3.12 --locked
+uv run --locked crewai --version
+uv run --locked python -m crewai_app.config
+```
+
+For a machine-wide CLI, optionally run:
+
+```sh
+uv tool install "crewai>=1.15,<2"
+```
+
+The last command is a credential-safe configuration check. It reports only
+whether a model and provider credential variable are configured; it never
+prints secret values or makes an LLM request.
+
+### CrewAI SDLC flow alternative
+
+The repository also includes a CrewAI Flow that mirrors the SDLC orchestrator's
+stage, approval, checkpoint, review, and Kanban state decisions:
+
+```sh
+uv run --locked python -m crewai_app.sdlc.cli \
+  --feature "Add priority to Todo" \
+  --stage discover
+```
+
+Without `--run-agent`, this prepares the requested stage and checkpoint without
+making an LLM request. Configure `MODEL` and its matching provider key, then add
+`--run-agent` to invoke the stage's focused specialist agent.
+
+Resume from an existing campaign checkpoint:
+
+```sh
+uv run --locked python -m crewai_app.sdlc.cli \
+  --feature "Add priority to Todo" \
+  --checkpoint .checkpoints/crewai-sdlc/add-priority-to-todo.json \
+  --stage specify
+```
+
+The Flow deliberately has no file-write, GitHub, shell, cloud, or deployment
+tools. It produces structured stage artifacts and suggested Kanban transitions;
+the surrounding approved SDLC process must execute consequential operations.
+This keeps CrewAI aligned with the orchestrator's gate model rather than
+granting agents unrestricted implementation authority.
+
+This repository is intentionally provider-neutral. To run a real crew:
+
+1. Copy `.env.example` to `.env`.
+2. Set `MODEL=provider/model-id`.
+3. Set the credential for that provider.
+4. Keep `.env` local; it is ignored by Git.
+
+Supported examples include `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and
+`GOOGLE_API_KEY`/`GEMINI_API_KEY`. Provider-specific CrewAI extras may be
+required if they are added later; for example, `crewai[openai]` or
+`crewai[anthropic]`. The current setup installs the base framework only and
+does not make a model request.
+
 ### API
 
 | Method | Path | Purpose |
@@ -81,12 +144,38 @@ This is a local POC. There is no authentication, no persistent storage, and no p
 Run the same application checks used by CI:
 
 ```sh
-uv run --locked ruff check app automation tests
-uv run --locked ruff format --check app automation tests
+uv run --locked ruff check app automation crewai_app tests
+uv run --locked ruff format --check app automation crewai_app tests
 uv run --locked pytest -q
 ```
 
 The dependency audit and Docker build also run in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+### Browser tests
+
+Install the Playwright-managed Chromium browser once:
+
+```sh
+uv run --locked playwright install chromium
+```
+
+On a fresh Linux machine, install browser system libraries with the supported
+Playwright command:
+
+```sh
+uv run --locked playwright install --with-deps chromium
+```
+
+Run only browser tests:
+
+```sh
+uv run --locked pytest -q -m browser
+```
+
+Every browser test records video automatically under `test-results/` because
+the pytest configuration uses `--video=on`. Screenshots are captured on
+failure. Playwright artifacts (`test-results/` and `playwright-report/`) are
+ignored.
 
 ## Container
 
@@ -104,6 +193,7 @@ docker run --rm \
 | `app/` | FastAPI app, models, and in-memory store |
 | `tests/` | API, store, and Kanban automation tests |
 | `automation/` | GitHub Project polling, dispatch, review, and policy code |
+| `crewai_app/` | Credential-safe CrewAI installation/configuration checks |
 | `.github/workflows/` | Application CI and SDLC Kanban automation |
 | `.github/skills/` | Repository-owned Copilot skills and eval cases |
 | `.github/external-skills/` | Vendored third-party skill examples |
@@ -196,6 +286,7 @@ The package lock for installed skill sources is tracked in `skills-lock.json`. M
 - [`docs/experience.md`](docs/experience.md) — SDLC and GitHub Projects lessons
 - [`docs/kanban-board.md`](docs/kanban-board.md) — Kanban API architecture notes
 - [`docs/code-sdlc.md`](docs/code-sdlc.md) — broader delivery-platform vision
+- [`docs/crewai-sdlc-flow.md`](docs/crewai-sdlc-flow.md) — CrewAI Flow SDLC alternative
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — setup and contribution workflow
 - [`LICENSE`](LICENSE) — MIT license
 

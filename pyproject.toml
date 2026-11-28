@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "A local, in-memory Todo API"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "crewai>=1.15,<2",
     "fastapi>=0.115,<1",
     "uvicorn>=0.34,<1",
 ]
@@ -11,13 +12,18 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx>=0.28,<1",
+    "playwright>=1.50,<2",
     "pytest>=8,<10",
+    "pytest-playwright>=0.7,<1",
     "ruff>=0.11,<1",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+filterwarnings = ["ignore::DeprecationWarning:crewai.*"]
+addopts = "--strict-markers --video=on --screenshot=only-on-failure"
+markers = ["browser: Playwright browser tests"]
 
 [tool.ruff]
 target-version = "py312"
