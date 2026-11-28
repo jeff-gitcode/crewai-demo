@@ -17,6 +17,8 @@ htmlcov/
 .tox/
 .nox/
 .checkpoints/
+test-results/
+playwright-report/
 
 # Node.js
 node_modules/

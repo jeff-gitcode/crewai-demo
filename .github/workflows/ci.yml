@@ -24,8 +24,12 @@ jobs:
         run: |
           uv run --locked ruff check app automation crewai_app tests
           uv run --locked ruff format --check app automation crewai_app tests
-      - name: Test
-        run: uv run --locked pytest -q
+      - name: Unit and API tests
+        run: uv run --locked pytest -q -m "not browser"
+      - name: Install Playwright browser
+        run: uv run --locked playwright install --with-deps chromium
+      - name: Browser smoke test
+        run: uv run --locked pytest -q -m browser
       - name: Audit locked dependencies
         run: |
           set -o pipefail

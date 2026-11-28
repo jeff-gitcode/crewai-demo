@@ -151,6 +151,29 @@ uv run --locked pytest -q
 
 The dependency audit and Docker build also run in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
+### Browser tests
+
+Install the Playwright-managed Chromium browser once:
+
+```sh
+uv run --locked playwright install chromium
+```
+
+On a fresh Linux machine, install browser system libraries with the supported
+Playwright command:
+
+```sh
+uv run --locked playwright install --with-deps chromium
+```
+
+Run only browser tests:
+
+```sh
+uv run --locked pytest -q -m browser
+```
+
+Playwright artifacts (`test-results/` and `playwright-report/`) are ignored.
+
 ## Container
 
 ```sh
