@@ -13,6 +13,10 @@ Coordinate these skills:
 - `jeff-project-generator-skill` - backlog issues and Kanban
 - `jeff-feature-implementation-skill` - application implementation
 - `jeff-python-sdlc-delivery-skill` - tests, CI/CD, Docker, observability, and guarded deployment
+- `jeff-sdd-ticket-skill` - specification-driven GitHub ticket and backlog breakdown
+- `jeff-infrastructure-delivery-skill` - Terraform, Docker, AWS, LocalStack, rollback, and guarded apply
+- `jeff-security-review-skill` - threat analysis and security Go/No-Go review
+- `jeff-release-observability-skill` - health, telemetry, smoke tests, dashboards, alerts, and release evidence
 
 Do not implement every stage automatically. Stop at human and consequential-action gates unless Jeff explicitly approves continuation.
 
@@ -181,6 +185,8 @@ Verify:
 
 Return command evidence and unresolved failures.
 
+Use `jeff-security-review-skill` before review when authentication, authorization, secrets, dependencies, public APIs, containers, or infrastructure are in scope.
+
 ### 7. CI/CD
 
 Add or update:
@@ -213,6 +219,8 @@ Return Go, No-Go, or Conditional Go.
 
 ### 9. Prepare deployment
 
+Invoke `jeff-infrastructure-delivery-skill` for infrastructure and `jeff-release-observability-skill` for health, telemetry, smoke verification, and rollback criteria.
+
 Produce but do not apply:
 
 - target environment
@@ -236,6 +244,8 @@ Only when explicitly approved:
 - run smoke tests
 - verify health
 - report rollback status
+
+Use `jeff-release-observability-skill` after deployment for smoke tests and release evidence.
 
 ## Resume and checkpoint format
 

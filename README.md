@@ -18,6 +18,10 @@ A personal software-delivery workspace that combines CrewAI, Copilot custom skil
 | `jeff-project-generator-skill` | Create and configure GitHub Projects, Kanban views, fields, backlog items, and repository links |
 | `jeff-python-sdlc-delivery-skill` | Deliver Python APIs through implementation sequencing, pytest, Ruff, GitHub Actions, Docker, observability, guarded deployment preparation, and verification |
 | `jeff-sdlc-orchestrator-skill` | Run a feature through numbered SDLC stages, resume from checkpoints, and stop at approval gates |
+| `jeff-sdd-ticket-skill` | Create specification-driven GitHub tickets and epic/story/subtask backlog breakdowns |
+| `jeff-infrastructure-delivery-skill` | Prepare and validate Terraform, Docker, AWS, ECS/EKS, LocalStack, rollback, and guarded infrastructure apply |
+| `jeff-security-review-skill` | Perform evidence-based threat, vulnerability, secret, dependency, API, and infrastructure security reviews |
+| `jeff-release-observability-skill` | Configure health, logs, metrics, tracing, dashboards, alerts, smoke verification, and release evidence |
 | `jeff-realmaster-skill` | Search, inspect, compare, and summarize RealMaster listings in an authenticated Chrome session |
 | `jeff-web-search-skill` | Perform read-only website searches through the connected Chrome session |
 
