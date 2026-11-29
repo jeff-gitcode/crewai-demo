@@ -177,6 +177,39 @@ the pytest configuration uses `--video=on`. Screenshots are captured on
 failure. Playwright artifacts (`test-results/` and `playwright-report/`) are
 ignored.
 
+### Playwright MCP
+
+The Playwright MCP server lets an agent drive a real browser interactively,
+rather than scripting selectors. It is configured at project scope in
+[`.mcp.json`](.mcp.json), which Copilot CLI and VS Code both read, and at user
+scope in `~/.copilot/mcp-config.json` so it is available in every repository.
+VS Code uses `.vscode/mcp.json`; that file is local because `.vscode/` is
+ignored.
+
+The server defaults to the Chrome channel, which is not installed here, so the
+configuration passes `--browser chromium` to select the Playwright-managed
+build. Install that build once per machine:
+
+```sh
+npx @playwright/mcp@0.0.78 install-browser chrome-for-testing
+```
+
+The version is pinned because the server and the browser it downloads are
+released together; bump them together with
+`npx @playwright/mcp@<version> install-browser chrome-for-testing`.
+
+Verify the configuration loads and resolves to the workspace:
+
+```sh
+copilot mcp list
+copilot mcp get playwright
+```
+
+Snapshots, console logs, and session files land in `.playwright-mcp/`, which is
+ignored. Use the MCP server for exploratory checks of a running app; keep
+anything that must run in CI in `pytest -m browser`, which is deterministic and
+records video.
+
 ### Todo API SDLC replay
 
 `scripts/playwright_todo_sdlc.py` replays the Todo API lifecycle against an

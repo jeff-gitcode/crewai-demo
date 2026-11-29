@@ -20,6 +20,7 @@ htmlcov/
 test-results/
 playwright-report/
 .e2e/
+.playwright-mcp/
 
 # Node.js
 node_modules/
