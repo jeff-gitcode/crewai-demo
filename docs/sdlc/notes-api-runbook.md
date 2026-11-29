@@ -593,6 +593,13 @@ Require:
 - sampled frames are distinct and non-blank, for example
   `ffmpeg -ss 5 -i <file> -frames:v 1 /tmp/frame.png`
 
+This pipeline is exercised end to end by
+`uv run --locked pytest -q tests/test_notes_runbook_e2e.py`: it builds a
+transcript from the manifest, runs this CLI in Chromium, and asserts every stage
+renders in run order, tool results render, the inline payload stays text, and the
+video and screenshot are written. `tests/test_notes_runbook_contract.py` keeps
+the runbook, the live harness, and the manifest from drifting apart.
+
 Record the replay paths, the verified URL and port, the counts, and any anchor
 you had to adjust in the checkpoint. Replay artifacts live under `.e2e/`, which
 is gitignored; copy a finished video outside the repository when it must be
