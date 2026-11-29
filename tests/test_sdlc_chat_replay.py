@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.sdlc_chat_replay import load_replay, redact
+from scripts.sdlc_chat_replay import chat_html, load_replay, load_stages, redact
 
 
 def write_events(path: Path, events: list[dict]) -> Path:
@@ -146,3 +146,61 @@ def test_load_replay_window_keeps_only_the_selected_run(tmp_path: Path) -> None:
 def test_load_replay_rejects_an_unparseable_window(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="Unsupported --since"):
         load_replay(build_session(tmp_path), None, 0, 5, "yesterday")
+
+
+def test_chat_html_survives_transcripts_that_contain_script_tags(
+    tmp_path: Path,
+) -> None:
+    path = write_events(
+        tmp_path / "events.jsonl",
+        [
+            {
+                "type": "tool.execution_start",
+                "data": {
+                    "toolCallId": "c1",
+                    "toolName": "view",
+                    "arguments": {"path": "smoke.html"},
+                },
+            },
+            {
+                "type": "tool.execution_complete",
+                "data": {
+                    "toolCallId": "c1",
+                    "success": True,
+                    "result": "<script>alert(1)</script>",
+                },
+            },
+        ],
+    )
+
+    html = chat_html(load_replay(path, None, 0, 5))
+
+    assert html.count("</script>") == 1
+    assert "<\\/script>" in html
+
+
+def test_load_stages_maps_indexes_to_bands(tmp_path: Path) -> None:
+    path = tmp_path / "stages.json"
+    path.write_text(
+        json.dumps([{"index": 3, "stage": "Plan", "detail": "slices"}]),
+        encoding="utf-8",
+    )
+
+    assert load_stages(path) == {3: {"stage": "Plan", "detail": "slices"}}
+
+
+def test_load_stages_rejects_an_entry_without_an_index(tmp_path: Path) -> None:
+    path = tmp_path / "stages.json"
+    path.write_text(json.dumps([{"stage": "Plan"}]), encoding="utf-8")
+
+    with pytest.raises(SystemExit, match="non-negative integer index"):
+        load_stages(path)
+
+
+def test_chat_html_attaches_a_stage_band_to_its_item(tmp_path: Path) -> None:
+    replay = load_replay(build_session(tmp_path), None, 0, 5)
+    replay.stages = {0: {"stage": "Discover", "detail": "read the app"}}
+
+    html = chat_html(replay)
+
+    assert '"stage": {"stage": "Discover", "detail": "read the app"}' in html

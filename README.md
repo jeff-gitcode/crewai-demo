@@ -214,12 +214,18 @@ called, so the replay is the historical transcript, not a re-run.
 ```sh
 uv run --locked python scripts/sdlc_chat_replay.py \
   --session ~/.copilot/session-state/<session-id> \
-  --since 2026-11-28T06:55:14Z --until 2026-11-28T07:16:20Z \
-  --limit 1000 --speed 2 \
-  --out .e2e/sdlc-chat/todo-sdlc-run.html \
-  --record-video-dir .e2e/sdlc-chat \
-  --screenshot .e2e/sdlc-chat/todo-sdlc-run.png
+  --grep "rerun sdlc for a simple feature demo" --limit 61 \
+  --stages .e2e/sdlc-chat/todo-priority-stages.json \
+  --speed 0.4 \
+  --out .e2e/sdlc-chat/todo-priority-run.html \
+  --record-video-dir .e2e/sdlc-chat/raw \
+  --screenshot .e2e/sdlc-chat/todo-priority-run.png
 ```
+
+This produced `todo-priority-run.mp4` (66 s): one prompt, 30 tool cards with
+their real output, and 11 stage bands for the Add Todo priority run. A replay of
+a *dedicated* run beats replaying a long working session, because the chat then
+contains only SDLC work.
 
 - `--since`/`--until` bound the replay by event timestamp, both inclusive, so one
   feature's stages can be isolated from everything else the session did. This is
@@ -231,10 +237,18 @@ uv run --locked python scripts/sdlc_chat_replay.py \
   count is easy to under-size: a 90-item slice showed only discovery and
   specification of a 358-item run and made the run look incomplete, so prefer the
   timestamp window and keep `--limit` well above the expected item count.
+- `--stages <json>` inserts labelled stage bands so the video reads as
+  `Discover -> Specify -> Plan -> Backlog -> Implement -> Test -> Review ->
+  Checkpoint` instead of an undifferentiated tool log. The file is a list of
+  `{"index": 5, "stage": "Stage 1 · Discover", "detail": "..."}` entries; each
+  band renders before the item at that index, and an index past the end of the
+  replay is rejected instead of silently ignored.
 - `--speed` scales the pacing, `--hold-ms` keeps the final frame in the video.
 - `--out` writes a self-contained HTML file that replays itself when opened.
 - Injected system memories (`source: "memory"`) are skipped, and secret-looking
   values are redacted before rendering.
+- Transcript text is embedded as JSON with `</` escaped, so a replayed tool
+  result that itself contains `</script>` cannot terminate the page script.
 
 The script prints render counts plus the last item so a run can be verified
 without watching the video. Use this replay to show the agent's own reasoning

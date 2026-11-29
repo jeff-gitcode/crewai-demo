@@ -62,6 +62,7 @@ class Replay:
     started: str = ""
     total_events: int = 0
     items: list[ChatItem] = field(default_factory=list)
+    stages: dict[int, dict[str, str]] = field(default_factory=dict)
 
 
 def redact(value: str) -> str:
@@ -206,6 +207,33 @@ def load_replay(
     return replay
 
 
+def load_stages(path: Path) -> dict[int, dict[str, str]]:
+    """Read stage bands from JSON so a run reads as SDLC stages, not a raw log."""
+    try:
+        entries = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise SystemExit(f"Cannot read --stages {path}: {error}") from error
+    if not isinstance(entries, list):
+        raise SystemExit("--stages file must contain a JSON list")
+    stages: dict[int, dict[str, str]] = {}
+    for entry in entries:
+        index = entry.get("index") if isinstance(entry, dict) else None
+        if not isinstance(index, int) or index < 0:
+            raise SystemExit(
+                f"--stages entry needs a non-negative integer index: {entry}"
+            )
+        stages[index] = {
+            "stage": str(entry.get("stage", "")),
+            "detail": str(entry.get("detail", "")),
+        }
+    return stages
+
+
+def script_json(value: Any) -> str:
+    """Serialize for an inline <script> without letting data close the element."""
+    return json.dumps(value).replace("</", r"<\/")
+
+
 def chat_html(replay: Replay, live: bool = False) -> str:
     header = {
         "session": replay.session_id,
@@ -218,6 +246,7 @@ def chat_html(replay: Replay, live: bool = False) -> str:
     }
     items = [
         {
+            "stage": replay.stages.get(index),
             "kind": item.kind,
             "text": item.text,
             "meta": item.meta,
@@ -226,7 +255,7 @@ def chat_html(replay: Replay, live: bool = False) -> str:
             "tool_title": item.tool_title,
             "success": bool(item.success),
         }
-        for item in replay.items
+        for index, item in enumerate(replay.items)
     ]
     return (
         """
@@ -258,6 +287,11 @@ def chat_html(replay: Replay, live: bool = False) -> str:
     .tool .result { border-top: 1px dashed #24314d; padding: 8px 11px; color: #94a3b8;
                     white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
     .ok { color: #4ade80; } .bad { color: #f87171; }
+    .stage { margin: 20px 0 2px; border-left: 3px solid #38bdf8; padding: 6px 12px;
+             background: #0e1b2f; color: #7dd3fc; font-family: ui-monospace;
+             font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+    .stage .detail { display: block; margin-top: 3px; color: #8fa3bf;
+                     letter-spacing: 0; text-transform: none; }
     .ghost { opacity: 0; transform: translateY(6px); animation: in .28s ease forwards; }
     @keyframes in { to { opacity: 1; transform: none; } }
     footer { position: fixed; bottom: 0; left: 0; right: 0; background: #0b1220f0;
@@ -305,6 +339,11 @@ def chat_html(replay: Replay, live: bool = False) -> str:
       row.appendChild(box);
       stream.appendChild(row); shown++; tick(); scroll();
     }
+    function addStage(stage, detail) {
+      const band = text("div", "stage ghost", stage);
+      if (detail) band.appendChild(text("span", "detail", detail));
+      stream.appendChild(band); tick(); scroll();
+    }
     function addTool(id, name, title, args) {
       const card = text("details", "tool ghost");
       card.id = "tool-" + id.replace(/[^a-zA-Z0-9_-]/g, "");
@@ -330,6 +369,7 @@ def chat_html(replay: Replay, live: bool = False) -> str:
     window.addUser = addUser; window.addAssistant = addAssistant;
     window.addTool = addTool; window.setToolResult = setToolResult;
     function renderItem(item) {
+      if (item.stage) addStage(item.stage.stage, item.stage.detail);
       if (item.kind === "user") addUser(item.text);
       else if (item.kind === "assistant") addAssistant(item.text, item.meta);
       else if (item.kind === "tool") addTool(item.tool_id, item.tool_name, item.tool_title, item.text);
@@ -341,15 +381,22 @@ def chat_html(replay: Replay, live: bool = False) -> str:
   </script>
 </body>
 </html>
-""".replace("__HEADER__", json.dumps(header))
-        .replace("__ITEMS__", json.dumps(items))
+""".replace("__HEADER__", script_json(header))
+        .replace("__ITEMS__", script_json(items))
         .replace("__LIVE__", "true" if live else "false")
     )
 
 
 def stream(page: Page, replay: Replay, speed: float) -> None:
     pause = 0.35 / speed
-    for item in replay.items:
+    for index, item in enumerate(replay.items):
+        stage = replay.stages.get(index)
+        if stage:
+            page.evaluate(
+                "([s, d]) => window.addStage(s, d)",
+                [stage.get("stage", ""), stage.get("detail", "")],
+            )
+            page.wait_for_timeout(int(pause * 1000))
         if item.kind == "user":
             page.evaluate("(v) => window.addUser(v)", item.text)
         elif item.kind == "assistant":
@@ -390,6 +437,11 @@ def main() -> None:
         "--until",
         help="Keep items at or before this ISO 8601 timestamp, e.g. 2026-11-28T07:16:14Z",
     )
+    parser.add_argument(
+        "--stages",
+        type=Path,
+        help="JSON list of {index, stage, detail} bands inserted before that item",
+    )
     parser.add_argument("--speed", type=float, default=1.0)
     parser.add_argument("--out", type=Path, help="Write the static chat HTML here")
     parser.add_argument("--record-video-dir", type=Path)
@@ -400,6 +452,11 @@ def main() -> None:
     replay = load_replay(
         args.session, args.grep, args.offset, args.limit, args.since, args.until
     )
+    if args.stages:
+        replay.stages = load_stages(args.stages)
+        unknown = sorted(set(replay.stages) - set(range(len(replay.items))))
+        if unknown:
+            raise SystemExit(f"--stages indexes beyond the replay: {unknown}")
     html = chat_html(replay)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -423,6 +480,7 @@ def main() -> None:
                 user: document.querySelectorAll(".row.user").length,
                 assistant: document.querySelectorAll(".row.assistant").length,
                 tools: document.querySelectorAll(".tool").length,
+                stages: document.querySelectorAll(".stage").length,
                 progress: document.querySelector("#progress").textContent,
                 last: (document.querySelector("#stream").lastElementChild || {}).innerText || "",
             })"""
@@ -440,6 +498,7 @@ def main() -> None:
         "total_events": replay.total_events,
         "window": {"since": args.since, "until": args.until},
         "replayed_items": len(replay.items),
+        "stage_bands": len(replay.stages),
         "html": str(args.out) if args.out else None,
         "video_dir": str(args.record_video_dir) if args.record_video_dir else None,
         "rendered": rendered,
