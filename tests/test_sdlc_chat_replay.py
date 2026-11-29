@@ -99,3 +99,50 @@ def test_load_replay_grep_starts_at_match_and_applies_limit(tmp_path: Path) -> N
 def test_load_replay_rejects_unmatched_grep(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="No chat item matches"):
         load_replay(build_session(tmp_path), "not-present", 0, 5)
+
+
+def test_load_replay_window_keeps_only_the_selected_run(tmp_path: Path) -> None:
+    path = write_events(
+        tmp_path / "events.jsonl",
+        [
+            {
+                "type": "user.message",
+                "timestamp": "2026-11-28T06:40:00.000Z",
+                "data": {"content": "earlier work"},
+            },
+            {
+                "type": "user.message",
+                "timestamp": "2026-11-28T06:55:14.892Z",
+                "data": {"content": "/jeff-sdlc-orchestrator-skill create a todo api"},
+            },
+            {
+                "type": "assistant.message",
+                "timestamp": "2026-11-28T07:16:14.479Z",
+                "data": {"content": "accept the POC", "model": "m1"},
+            },
+            {
+                "type": "user.message",
+                "timestamp": "2026-11-28T07:20:00.000Z",
+                "data": {"content": "later work"},
+            },
+        ],
+    )
+
+    replay = load_replay(
+        path,
+        None,
+        0,
+        10,
+        "2026-11-28T06:55:14Z",
+        "2026-11-28T07:16:20Z",
+    )
+
+    assert [item.text for item in replay.items] == [
+        "/jeff-sdlc-orchestrator-skill create a todo api",
+        "accept the POC",
+    ]
+
+
+def test_load_replay_rejects_an_unparseable_window(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="Unsupported --since"):
+        load_replay(build_session(tmp_path), None, 0, 5, "yesterday")

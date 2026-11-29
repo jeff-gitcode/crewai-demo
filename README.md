@@ -214,15 +214,23 @@ called, so the replay is the historical transcript, not a re-run.
 ```sh
 uv run --locked python scripts/sdlc_chat_replay.py \
   --session ~/.copilot/session-state/<session-id> \
-  --grep "^/jeff-sdlc-orchestrator-skill create a simple todo api" \
-  --limit 90 --speed 3 \
-  --out .e2e/sdlc-chat/todo-sdlc-chat.html \
+  --since 2026-11-28T06:55:14Z --until 2026-11-28T07:16:20Z \
+  --limit 1000 --speed 2 \
+  --out .e2e/sdlc-chat/todo-sdlc-run.html \
   --record-video-dir .e2e/sdlc-chat \
-  --screenshot .e2e/sdlc-chat/chat-final.png
+  --screenshot .e2e/sdlc-chat/todo-sdlc-run.png
 ```
 
+- `--since`/`--until` bound the replay by event timestamp, both inclusive, so one
+  feature's stages can be isolated from everything else the session did. This is
+  the supported way to scope a replay to a single run: the command above yields
+  exactly the 358 Todo API stage items — 22 prompts, 40 assistant messages, and
+  148 tool calls — and stops at the POC acceptance handoff.
 - `--grep` starts the replay at the first matching item (the real prompt, a tool
-  call, or a result); `--offset`/`--limit` bound the slice.
+  call, or a result); `--offset`/`--limit` bound the slice by item count. An item
+  count is easy to under-size: a 90-item slice showed only discovery and
+  specification of a 358-item run and made the run look incomplete, so prefer the
+  timestamp window and keep `--limit` well above the expected item count.
 - `--speed` scales the pacing, `--hold-ms` keeps the final frame in the video.
 - `--out` writes a self-contained HTML file that replays itself when opened.
 - Injected system memories (`source: "memory"`) are skipped, and secret-looking

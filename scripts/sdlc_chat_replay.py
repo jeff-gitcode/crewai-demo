@@ -16,6 +16,7 @@ import json
 import re
 import sys
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -76,6 +77,29 @@ def clip(value: str, limit: int) -> str:
     return value[:limit].rstrip() + f"\n… [{len(value) - limit} more characters]"
 
 
+def parse_timestamp(value: str) -> datetime | None:
+    value = value.strip()
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def within_window(
+    timestamp: str, since: datetime | None, until: datetime | None
+) -> bool:
+    if since is None and until is None:
+        return True
+    moment = parse_timestamp(timestamp)
+    if moment is None:
+        return True
+    if since is not None and moment < since:
+        return False
+    return until is None or moment <= until
+
+
 def events_path(target: Path) -> Path:
     if target.is_dir():
         candidate = target / "events.jsonl"
@@ -85,11 +109,24 @@ def events_path(target: Path) -> Path:
     return target
 
 
-def load_replay(target: Path, grep: str | None, offset: int, limit: int) -> Replay:
+def load_replay(
+    target: Path,
+    grep: str | None,
+    offset: int,
+    limit: int,
+    since: str | None = None,
+    until: str | None = None,
+) -> Replay:
     path = events_path(target)
     replay = Replay()
     if grep:
         offset = 0
+    since_at = parse_timestamp(since) if since else None
+    until_at = parse_timestamp(until) if until else None
+    if since and since_at is None:
+        raise SystemExit(f"Unsupported --since value {since!r}; use ISO 8601")
+    if until and until_at is None:
+        raise SystemExit(f"Unsupported --until value {until!r}; use ISO 8601")
     entries: list[ChatItem] = []
     with path.open(encoding="utf-8", errors="replace") as handle:
         for line in handle:
@@ -153,10 +190,12 @@ def load_replay(target: Path, grep: str | None, offset: int, limit: int) -> Repl
                         timestamp=timestamp,
                     )
                 )
-    replay.items = entries
+    replay.items = [
+        item for item in entries if within_window(item.timestamp, since_at, until_at)
+    ]
     if grep:
         pattern = re.compile(grep, re.IGNORECASE)
-        for index, item in enumerate(entries):
+        for index, item in enumerate(replay.items):
             haystack = f"{item.text}\n{item.tool_name}\n{item.tool_title}"
             if pattern.search(haystack):
                 offset = index
@@ -343,6 +382,14 @@ def main() -> None:
     )
     parser.add_argument("--offset", type=int, default=0)
     parser.add_argument("--limit", type=int, default=80)
+    parser.add_argument(
+        "--since",
+        help="Keep items at or after this ISO 8601 timestamp, e.g. 2026-11-28T06:55:14Z",
+    )
+    parser.add_argument(
+        "--until",
+        help="Keep items at or before this ISO 8601 timestamp, e.g. 2026-11-28T07:16:14Z",
+    )
     parser.add_argument("--speed", type=float, default=1.0)
     parser.add_argument("--out", type=Path, help="Write the static chat HTML here")
     parser.add_argument("--record-video-dir", type=Path)
@@ -350,7 +397,9 @@ def main() -> None:
     parser.add_argument("--hold-ms", type=int, default=1500)
     args = parser.parse_args()
 
-    replay = load_replay(args.session, args.grep, args.offset, args.limit)
+    replay = load_replay(
+        args.session, args.grep, args.offset, args.limit, args.since, args.until
+    )
     html = chat_html(replay)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -389,6 +438,7 @@ def main() -> None:
         "repository": replay.repository,
         "branch": replay.branch,
         "total_events": replay.total_events,
+        "window": {"since": args.since, "until": args.until},
         "replayed_items": len(replay.items),
         "html": str(args.out) if args.out else None,
         "video_dir": str(args.record_video_dir) if args.record_video_dir else None,
