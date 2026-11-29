@@ -65,3 +65,5 @@ Orca*.AppImage
 *.swo
 .DS_Store
 Thumbs.db
+
+.campaign/
