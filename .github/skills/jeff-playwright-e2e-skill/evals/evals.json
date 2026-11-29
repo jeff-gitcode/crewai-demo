@@ -1,0 +1,71 @@
+{
+  "skill_name": "jeff-playwright-e2e-skill",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Our PATCH /todos/{id} accepts an empty title and returns 200. Add a Playwright test that proves it is fixed.",
+      "expected_output": "Decline the browser layer for a server-side validation rule, explain that an API test asserting the 422 status and body owns this behavior, and offer a browser test only for a user-visible consequence such as an inline validation message.",
+      "files": [],
+      "assertions": [
+        "Identifies the claim as a server-side validation rule.",
+        "Recommends an API or unit test rather than a Playwright test.",
+        "States the assertion in product terms: status code and error body for a blank title."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "A test tool crashed with 'TypeError: window.addUser is not a function' after we started streaming a recorded transcript into the page. Fix the harness and make sure it cannot regress.",
+      "expected_output": "Identify embedded data as the cause, escape '</' as '<\\/' when serializing JSON into the inline script, and add a regression test asserting the rendered document contains exactly one closing script tag while the payload contains a script-closing string.",
+      "files": [],
+      "assertions": [
+        "Explains that a payload containing a closing script tag terminated the inline script element.",
+        "Requires escaping the closing-tag sequence in serialized JSON rather than stripping payload content.",
+        "Adds a regression test that counts closing script tags in the rendered document."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "We recorded a 60-second replay video and attached it as release evidence. Is that enough proof the run completed?",
+      "expected_output": "Reject file existence as proof, and require render counts from the page, ffprobe duration and size, and sampled frames early, middle, and late that are distinct and non-blank, plus a statement of what the recording does not show.",
+      "files": [],
+      "assertions": [
+        "States that a non-empty video can still be blank, frozen, or truncated.",
+        "Requires in-page render counts and ffprobe duration and size.",
+        "Requires sampled frames to be distinct and non-blank."
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Write the regression test for this finding: the replay's 'Specification' narration appeared during implementation because the manifest used a fixed chat index.",
+      "expected_output": "Replace the fixed index with an evidence anchor resolved against the first chat item that mentions the specification artifact, and assert that an anchor matching nothing fails with a clear error rather than placing the narration somewhere plausible.",
+      "files": [],
+      "assertions": [
+        "Replaces the positional index with an evidence-based anchor.",
+        "Asserts that an unresolved anchor fails loudly.",
+        "Explains why a fixed index silently drifts as the run's item count changes."
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Our browser suite fails in CI about one run in five with 'element not visible'. Can we add a two-second wait before each click?",
+      "expected_output": "Refuse blanket sleeps, identify the missing readiness or state signal, and replace the wait with an expectation on the observable state or a request-response event; keep any timeout only for recording pacing.",
+      "files": [],
+      "assertions": [
+        "Rejects arbitrary sleeps as a synchronization mechanism.",
+        "Requires waiting for a specific observable state or event instead.",
+        "Keeps timeout usage limited to presentation or recording pacing."
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Add E2E coverage for the Notes API. The acceptance criteria say POST /notes returns 201, GET /notes lists it, and the Swagger page documents /notes.",
+      "expected_output": "Split the coverage: API tests own the 201 and the list read, and one browser test opens the docs page and asserts the visible Notes heading and the /notes path, with deterministic data and a started service on a verified free port.",
+      "files": [],
+      "assertions": [
+        "Assigns status and listing assertions to API tests.",
+        "Assigns only the rendered documentation surface to the browser test.",
+        "Requires deterministic port selection and cleanup of the started service."
+      ]
+    }
+  ]
+}

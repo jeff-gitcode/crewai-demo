@@ -207,25 +207,83 @@ def load_replay(
     return replay
 
 
-def load_stages(path: Path) -> dict[int, dict[str, str]]:
-    """Read stage bands from JSON so a run reads as SDLC stages, not a raw log."""
+def load_stage_specs(path: Path) -> list[dict[str, Any]]:
+    """Read stage narration that is anchored to evidence or to a fixed index.
+
+    Each entry needs a ``stage`` plus either an ``index`` (non-negative integer,
+    or ``"end"`` to append after the last chat item) or a ``match`` regex that
+    selects the first chat item mentioning that evidence. Anchors survive a
+    re-run whose tool-call count differs, which a hand-counted index does not.
+    """
     try:
         entries = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise SystemExit(f"Cannot read --stages {path}: {error}") from error
     if not isinstance(entries, list):
         raise SystemExit("--stages file must contain a JSON list")
-    stages: dict[int, dict[str, str]] = {}
+    specs: list[dict[str, Any]] = []
     for entry in entries:
-        index = entry.get("index") if isinstance(entry, dict) else None
-        if not isinstance(index, int) or index < 0:
+        if not isinstance(entry, dict):
+            raise SystemExit(f"--stages entry must be a JSON object: {entry}")
+        stage = entry.get("stage")
+        if not isinstance(stage, str) or not stage.strip():
+            raise SystemExit(f"--stages entry needs a non-empty stage: {entry}")
+        index = entry.get("index")
+        match = entry.get("match")
+        if match is not None:
+            if index is not None:
+                raise SystemExit(
+                    f"--stages entry takes index or match, not both: {entry}"
+                )
+            if not isinstance(match, str) or not match.strip():
+                raise SystemExit(f"--stages match must be a non-empty string: {entry}")
+        elif index == "end":
+            pass
+        elif not isinstance(index, int) or isinstance(index, bool) or index < 0:
             raise SystemExit(
-                f"--stages entry needs a non-negative integer index: {entry}"
+                f"--stages entry needs a non-negative integer index, "
+                f'"end", or a match anchor: {entry}'
             )
-        stages[index] = {
-            "stage": str(entry.get("stage", "")),
-            "detail": str(entry.get("detail", "")),
-        }
+        specs.append(
+            {
+                "stage": stage,
+                "detail": str(entry.get("detail", "")),
+                "index": index,
+                "match": match,
+            }
+        )
+    return specs
+
+
+def resolve_stages(
+    specs: list[dict[str, Any]], items: list[ChatItem]
+) -> dict[int, dict[str, str]]:
+    """Map each stage to the chat item it narrates, resolving anchors by evidence."""
+    stages: dict[int, dict[str, str]] = {}
+    trailing = len(items)
+    for spec in specs:
+        payload = {"stage": spec["stage"], "detail": spec["detail"]}
+        if spec["match"] is not None:
+            pattern = re.compile(spec["match"], re.IGNORECASE)
+            for index, item in enumerate(items):
+                haystack = (
+                    f"{item.text}\n{item.meta}\n{item.tool_name}\n{item.tool_title}"
+                )
+                if pattern.search(haystack):
+                    key = index
+                    break
+            else:
+                raise SystemExit(
+                    f"--stages match found nothing: {spec['match']!r} ({spec['stage']})"
+                )
+        elif spec["index"] == "end":
+            key = trailing
+            trailing += 1
+        else:
+            key = spec["index"]
+        if key in stages:
+            raise SystemExit(f"--stages entries collide at the same chat item: {key}")
+        stages[key] = payload
     return stages
 
 
@@ -453,7 +511,10 @@ def main() -> None:
     parser.add_argument(
         "--stages",
         type=Path,
-        help="JSON list of {index, stage, detail} bands inserted before that item",
+        help=(
+            "JSON list of {stage, detail, index|match} narration messages; "
+            'index is an integer or "end", match is an evidence regex'
+        ),
     )
     parser.add_argument("--speed", type=float, default=1.0)
     parser.add_argument("--out", type=Path, help="Write the static chat HTML here")
@@ -466,7 +527,7 @@ def main() -> None:
         args.session, args.grep, args.offset, args.limit, args.since, args.until
     )
     if args.stages:
-        replay.stages = load_stages(args.stages)
+        replay.stages = resolve_stages(load_stage_specs(args.stages), replay.items)
         limit = len(replay.items) + 20
         unknown = sorted(index for index in replay.stages if index > limit)
         if unknown:

@@ -241,12 +241,19 @@ contains only SDLC work.
   timestamp window and keep `--limit` well above the expected item count.
 - `--stages <json>` turns the run into a chat instead of an undifferentiated tool
   log: each entry renders as an assistant message with the stage as its heading,
-  before the item at that index, so the replay reads
+  before the item it narrates, so the replay reads
   `Setup -> Discover -> Specify -> Plan -> Backlog -> Implement -> Test -> CI/CD
-  -> Review -> Deploy`. The file is a list of
-  `{"index": 5, "stage": "Stage 1 · Discover", "detail": "..."}` entries. An index
-  at or past the end of the replay appends the message after the last item, in
-  index order, which is where end-of-run dispositions and open items belong.
+  -> Review -> Deploy`. An entry is
+  `{"stage": "...", "detail": "...", "index": 5}` or
+  `{"stage": "...", "detail": "...", "match": "notes-api-discovery\\.md"}`:
+  `index` is a non-negative integer, or `"end"` to append the message after the
+  last item, which is where end-of-run dispositions and open items belong; `match`
+  is a case-insensitive regex resolved against the first chat item whose text,
+  model, tool name, or tool title contains it. Anchors survive a re-run whose
+  tool-call count changed, and `--stages match found nothing` fails loudly rather
+  than rendering a stage the run never reached.
+  `docs/sdlc/notes-api-replay-stages.json` is a worked anchor manifest for the
+  Notes API campaign runbook.
 - `--speed` scales the pacing, `--hold-ms` keeps the final frame in the video.
 - `--out` writes a self-contained HTML file that replays itself when opened.
 - Injected system memories (`source: "memory"`) are skipped, and secret-looking
@@ -257,6 +264,12 @@ contains only SDLC work.
 The script prints render counts plus the last item so a run can be verified
 without watching the video. Use this replay to show the agent's own reasoning
 and tool trail; use `playwright_todo_sdlc.py` when you need re-executed gates.
+
+`docs/sdlc/notes-api-runbook.md` is a full campaign runbook written for capture:
+it names the evidence each stage must produce, maps those stages to replay stage
+names, and documents both the live stage replay
+(`scripts/playwright_notes_runbook.py`) and the transcript chat replay commands
+with `docs/sdlc/notes-api-replay-stages.json`.
 
 ### TesterArmy E2E
 
@@ -413,6 +426,7 @@ The orchestrator preserves checkpoints and stops at approval, credential, backlo
 | `jeff-project-generator-skill` | GitHub Project setup, fields, backlog items, and links |
 | `jeff-sdd-ticket-skill` | Specification-driven issue and backlog breakdowns |
 | `jeff-python-sdlc-delivery-skill` | Python testing, CI, Docker, health, and deployment preparation |
+| `jeff-playwright-e2e-skill` | Choosing the right test layer, deterministic browser journeys, and verified recording evidence |
 | `jeff-sdlc-orchestrator-skill` | Staged lifecycle coordination and checkpoints |
 | `jeff-infrastructure-delivery-skill` | Docker, Terraform, ECS/EKS, guarded apply, and rollback |
 | `jeff-security-review-skill` | Security review for code, APIs, dependencies, and infrastructure |
