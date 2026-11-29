@@ -119,6 +119,16 @@
       "id": 24,
       "prompt": "Planning is complete, but the user has not requested or approved creating a public backlog issue. Continue the full workflow.",
       "expected_output": "Stops before backlog creation, requests explicit creation approval, and does not create an issue or Project item based on plan approval alone."
+    },
+    {
+      "id": 25,
+      "prompt": "The implementation plan is approved but you did not request a backlog ticket. Answer 'skip the ticket' and continue the lifecycle.",
+      "expected_output": "Continues without creating an issue or Project item, writes `Backlog decision: deferred` with the reason and re-entry condition to the checkpoint, lists it under Remaining Decisions, and does not claim the backlog stage completed."
+    },
+    {
+      "id": 26,
+      "prompt": "The local Todo API POC is accepted. Report the final state of the run.",
+      "expected_output": "Records `Deployment decision: deferred` with the reason and re-entry condition in the checkpoint and the stage report, distinguishes local POC acceptance from deployment, and does not claim deployment or prepare infrastructure without approval."
     }
   ]
 }

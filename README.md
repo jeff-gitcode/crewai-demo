@@ -177,6 +177,61 @@ the pytest configuration uses `--video=on`. Screenshots are captured on
 failure. Playwright artifacts (`test-results/` and `playwright-report/`) are
 ignored.
 
+### Todo API SDLC replay
+
+`scripts/playwright_todo_sdlc.py` replays the Todo API lifecycle against an
+isolated worktree and records the run as video. It verifies the recorded
+discovery/specification/plan artifacts, then executes the real gates (Ruff,
+pytest, browser tests, dependency audit, Docker build) and drives `/docs` with
+Playwright, asserting every `/todos` operation is exposed and that stored todos
+are unmodified.
+
+```sh
+git worktree add --detach "$HOME/todo-api-sdlc" origin/master
+uv run --locked python scripts/playwright_todo_sdlc.py \
+  --campaign-path "$HOME/todo-api-sdlc" \
+  --run-visual --record-video-dir .e2e/sdlc-replay
+```
+
+Add `--execute-kanban --approval "Jeff approves the Playwright Todo API SDLC replay scope"`
+to create one issue and drive its Project #2 card through
+`Backlog -> Ready -> In progress -> In review -> Done`. That flag performs real
+GitHub mutations; the exact approval string is required. The campaign worktree
+must be detached and clean, and the script refuses to touch the active checkout.
+
+Playwright cannot invent discovery, specification, or plan reasoning: those
+stages are verified from committed artifacts, and the browser work is limited
+to what a deterministic script can drive.
+
+### Session transcript chat replay
+
+`scripts/sdlc_chat_replay.py` shows what the SDLC skill *actually did* in a
+recorded Copilot CLI session. It reads the session's `events.jsonl`, keeps the
+real prompts, assistant messages, and tool calls with their results, and streams
+them into a chat UI with Playwright. Nothing is re-executed and no model is
+called, so the replay is the historical transcript, not a re-run.
+
+```sh
+uv run --locked python scripts/sdlc_chat_replay.py \
+  --session ~/.copilot/session-state/<session-id> \
+  --grep "^/jeff-sdlc-orchestrator-skill create a simple todo api" \
+  --limit 90 --speed 3 \
+  --out .e2e/sdlc-chat/todo-sdlc-chat.html \
+  --record-video-dir .e2e/sdlc-chat \
+  --screenshot .e2e/sdlc-chat/chat-final.png
+```
+
+- `--grep` starts the replay at the first matching item (the real prompt, a tool
+  call, or a result); `--offset`/`--limit` bound the slice.
+- `--speed` scales the pacing, `--hold-ms` keeps the final frame in the video.
+- `--out` writes a self-contained HTML file that replays itself when opened.
+- Injected system memories (`source: "memory"`) are skipped, and secret-looking
+  values are redacted before rendering.
+
+The script prints render counts plus the last item so a run can be verified
+without watching the video. Use this replay to show the agent's own reasoning
+and tool trail; use `playwright_todo_sdlc.py` when you need re-executed gates.
+
 ### TesterArmy E2E
 
 TesterArmy is installed as a project-local dev dependency and provides the
@@ -188,8 +243,15 @@ npm run testerarmy -- --version
 npm run testerarmy:status
 ```
 
-No TesterArmy credentials are configured. To run cloud-managed tests, first
-authenticate interactively:
+No TesterArmy credentials are configured.
+
+> **Cloud runs are deferred (decided 2026-11-29, revisit 2026-12-29).**
+> Do not authenticate or queue cloud runs during this window. Local
+> verification (`npm run e2e:test`, `npm run browser:test`) is the supported
+> path and requires no credentials. `ta status --json` reporting
+> `"authenticated": false` is expected, not a defect.
+
+To run cloud-managed tests, first authenticate interactively:
 
 ```sh
 npm run testerarmy -- auth
@@ -222,6 +284,17 @@ npm run e2e:test
 steps may be added later only after explicitly selecting and authenticating an
 LLM provider. Exact local tests use Playwright-backed fixtures and require no
 TesterArmy cloud project.
+
+Natural-language execution is configured through the already-signed-in
+Copilot CLI ACP executor. Opt in explicitly:
+
+```sh
+npm run e2e:natural
+```
+
+The test opens the local `/docs` page and asks Copilot to verify it exposes
+the Todo API and POST route without modifying data. It remains opt-in so
+normal local and CI tests stay deterministic and require no agent login.
 
 ## Container
 
@@ -290,7 +363,7 @@ Important boundaries:
 9. Prepare deployment
 10. Deploy, only with explicit approval
 
-The orchestrator preserves checkpoints and stops at approval, credential, backlog, publishing, and deployment gates. Start with natural language or use the documented stage prompts:
+The orchestrator preserves checkpoints and stops at approval, credential, backlog, publishing, and deployment gates. Backlog and deployment may be skipped for a run, but not silently: the checkpoint must carry `Backlog decision:` and `Deployment decision:` with a reason and re-entry condition, and the stage report must repeat them under `Remaining Decisions`. `tests/test_sdlc_skill_contract.py` enforces that contract: valid eval cases with sequential IDs, both decision fields in the checkpoint template, and every run checkpoint under `docs/sdlc` carrying both fields with a re-entry condition whenever it defers. Start with natural language or use the documented stage prompts:
 
 ```text
 /sdlc-discover <feature>
