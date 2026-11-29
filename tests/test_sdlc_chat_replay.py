@@ -204,3 +204,18 @@ def test_chat_html_attaches_a_stage_band_to_its_item(tmp_path: Path) -> None:
     html = chat_html(replay)
 
     assert '"stage": {"stage": "Discover", "detail": "read the app"}' in html
+
+
+def test_chat_html_appends_trailing_stages_as_chat_items(tmp_path: Path) -> None:
+    replay = load_replay(build_session(tmp_path), None, 0, 5)
+    end = len(replay.items)
+    replay.stages = {
+        end: {"stage": "Deploy", "detail": "deferred"},
+        end + 1: {"stage": "Acceptance", "detail": "open"},
+    }
+
+    html = chat_html(replay)
+
+    assert '"kind": "stage", "stage": {"stage": "Deploy", "detail": "deferred"}' in html
+    assert '"kind": "stage", "stage": {"stage": "Acceptance", "detail": "open"}' in html
+    assert html.index('"Deploy"') < html.index('"Acceptance"')

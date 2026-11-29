@@ -222,9 +222,11 @@ uv run --locked python scripts/sdlc_chat_replay.py \
   --screenshot .e2e/sdlc-chat/todo-priority-run.png
 ```
 
-This produced `todo-priority-run.mp4` (66 s): one prompt, 30 tool cards with
-their real output, and 11 stage bands for the Add Todo priority run. A replay of
-a *dedicated* run beats replaying a long working session, because the chat then
+This produced `todo-priority-run.mp4` (69 s) for the Add Todo priority run: one
+prompt, 30 tool cards with their real output, and 15 SDLC narration messages that
+carry the run from Stage 0 Setup to Stage 10 Deploy, including the deferred
+backlog and deployment dispositions and the open acceptance item. A replay of a
+*dicated* run beats replaying a long working session, because the chat then
 contains only SDLC work.
 
 - `--since`/`--until` bound the replay by event timestamp, both inclusive, so one
@@ -237,12 +239,14 @@ contains only SDLC work.
   count is easy to under-size: a 90-item slice showed only discovery and
   specification of a 358-item run and made the run look incomplete, so prefer the
   timestamp window and keep `--limit` well above the expected item count.
-- `--stages <json>` inserts labelled stage bands so the video reads as
-  `Discover -> Specify -> Plan -> Backlog -> Implement -> Test -> Review ->
-  Checkpoint` instead of an undifferentiated tool log. The file is a list of
-  `{"index": 5, "stage": "Stage 1 · Discover", "detail": "..."}` entries; each
-  band renders before the item at that index, and an index past the end of the
-  replay is rejected instead of silently ignored.
+- `--stages <json>` turns the run into a chat instead of an undifferentiated tool
+  log: each entry renders as an assistant message with the stage as its heading,
+  before the item at that index, so the replay reads
+  `Setup -> Discover -> Specify -> Plan -> Backlog -> Implement -> Test -> CI/CD
+  -> Review -> Deploy`. The file is a list of
+  `{"index": 5, "stage": "Stage 1 · Discover", "detail": "..."}` entries. An index
+  at or past the end of the replay appends the message after the last item, in
+  index order, which is where end-of-run dispositions and open items belong.
 - `--speed` scales the pacing, `--hold-ms` keeps the final frame in the video.
 - `--out` writes a self-contained HTML file that replays itself when opened.
 - Injected system memories (`source: "memory"`) are skipped, and secret-looking

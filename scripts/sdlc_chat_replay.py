@@ -257,6 +257,10 @@ def chat_html(replay: Replay, live: bool = False) -> str:
         }
         for index, item in enumerate(replay.items)
     ]
+    for trailing in sorted(
+        index for index in replay.stages if index >= len(replay.items)
+    ):
+        items.append({"kind": "stage", "stage": replay.stages[trailing]})
     return (
         """
 <!doctype html>
@@ -287,11 +291,8 @@ def chat_html(replay: Replay, live: bool = False) -> str:
     .tool .result { border-top: 1px dashed #24314d; padding: 8px 11px; color: #94a3b8;
                     white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
     .ok { color: #4ade80; } .bad { color: #f87171; }
-    .stage { margin: 20px 0 2px; border-left: 3px solid #38bdf8; padding: 6px 12px;
-             background: #0e1b2f; color: #7dd3fc; font-family: ui-monospace;
-             font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
-    .stage .detail { display: block; margin-top: 3px; color: #8fa3bf;
-                     letter-spacing: 0; text-transform: none; }
+    .assistant .bubble.stage { background: #0d1b2e; border-left: 3px solid #38bdf8; }
+    .bubble.stage .who { color: #7dd3fc; }
     .ghost { opacity: 0; transform: translateY(6px); animation: in .28s ease forwards; }
     @keyframes in { to { opacity: 1; transform: none; } }
     footer { position: fixed; bottom: 0; left: 0; right: 0; background: #0b1220f0;
@@ -340,9 +341,12 @@ def chat_html(replay: Replay, live: bool = False) -> str:
       stream.appendChild(row); shown++; tick(); scroll();
     }
     function addStage(stage, detail) {
-      const band = text("div", "stage ghost", stage);
-      if (detail) band.appendChild(text("span", "detail", detail));
-      stream.appendChild(band); tick(); scroll();
+      const row = text("div", "row assistant ghost");
+      const box = text("div", "bubble stage");
+      box.appendChild(text("div", "who", "assistant · " + stage));
+      box.appendChild(text("div", "", detail));
+      row.appendChild(box);
+      stream.appendChild(row); shown++; tick(); scroll();
     }
     function addTool(id, name, title, args) {
       const card = text("details", "tool ghost");
@@ -369,6 +373,7 @@ def chat_html(replay: Replay, live: bool = False) -> str:
     window.addUser = addUser; window.addAssistant = addAssistant;
     window.addTool = addTool; window.setToolResult = setToolResult;
     function renderItem(item) {
+      if (item.kind === "stage") { addStage(item.stage.stage, item.stage.detail); return; }
       if (item.stage) addStage(item.stage.stage, item.stage.detail);
       if (item.kind === "user") addUser(item.text);
       else if (item.kind === "assistant") addAssistant(item.text, item.meta);
@@ -389,7 +394,7 @@ def chat_html(replay: Replay, live: bool = False) -> str:
 
 def stream(page: Page, replay: Replay, speed: float) -> None:
     pause = 0.35 / speed
-    for index, item in enumerate(replay.items):
+    for index in range(len(replay.items)):
         stage = replay.stages.get(index)
         if stage:
             page.evaluate(
@@ -397,6 +402,7 @@ def stream(page: Page, replay: Replay, speed: float) -> None:
                 [stage.get("stage", ""), stage.get("detail", "")],
             )
             page.wait_for_timeout(int(pause * 1000))
+        item = replay.items[index]
         if item.kind == "user":
             page.evaluate("(v) => window.addUser(v)", item.text)
         elif item.kind == "assistant":
@@ -413,6 +419,13 @@ def stream(page: Page, replay: Replay, speed: float) -> None:
                 "([i, ok, v]) => window.setToolResult(i, ok, v)",
                 [item.tool_id, bool(item.success), item.text],
             )
+        page.wait_for_timeout(int(pause * 1000))
+    for index in sorted(i for i in replay.stages if i >= len(replay.items)):
+        stage = replay.stages[index]
+        page.evaluate(
+            "([s, d]) => window.addStage(s, d)",
+            [stage.get("stage", ""), stage.get("detail", "")],
+        )
         page.wait_for_timeout(int(pause * 1000))
 
 
@@ -454,7 +467,8 @@ def main() -> None:
     )
     if args.stages:
         replay.stages = load_stages(args.stages)
-        unknown = sorted(set(replay.stages) - set(range(len(replay.items))))
+        limit = len(replay.items) + 20
+        unknown = sorted(index for index in replay.stages if index > limit)
         if unknown:
             raise SystemExit(f"--stages indexes beyond the replay: {unknown}")
     html = chat_html(replay)
