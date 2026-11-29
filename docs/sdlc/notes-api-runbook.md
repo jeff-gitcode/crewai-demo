@@ -67,14 +67,39 @@ step in order, with the exact artifact name, so the replay anchors resolve:
 | 14. Acceptance | `Acceptance` | appended after the last chat item |
 | Out of scope | `Deployment decision · deferred` | appended after the last chat item |
 
-The live script emits its own stage names (`Discover`, `Specify`,
-`Specification approval`, `Plan`, `Plan approval`, `Backlog`, `Ready`,
-`In progress`, `In review`, `Review`, `Done`, `Acceptance`) through
-`window.setStage`, so do not rename a call without updating this table. The
-transcript replay uses `docs/sdlc/notes-api-replay-stages.json`, whose `match`
-anchors are the evidence strings above; a re-run that changes the tool-call
-count still resolves, and an anchor that finds nothing fails loudly instead of
-rendering a misleading stage.
+The live script emits its own card names through `window.setStage`. This block
+is the contract: `tests/test_notes_runbook_contract.py` fails when the script and
+this list diverge, so rename both together or not at all.
+
+```text
+Discover
+Specify
+Specification approval
+Plan
+Plan approval
+ruff_check
+ruff_format
+pytest
+audit
+docker
+browser smoke
+implementation
+GitHub issue
+Backlog
+Project item
+Ready
+In progress
+In review
+Review
+Done
+Acceptance
+Replay complete
+```
+
+The transcript replay uses `docs/sdlc/notes-api-replay-stages.json`, whose
+`match` anchors are the evidence strings above; a re-run that changes the
+tool-call count still resolves, and an anchor that finds nothing fails loudly
+instead of rendering a misleading stage.
 
 ## Lifecycle
 
