@@ -12,6 +12,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx>=0.28,<1",
+    "markdown-it-py>=3,<5",
     "playwright>=1.50,<2",
     "pytest>=8,<10",
     "pytest-playwright>=0.7,<1",

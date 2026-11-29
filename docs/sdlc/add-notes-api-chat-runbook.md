@@ -22,7 +22,7 @@ claims a run already happened.
 | Repository | `jeff-gitcode/crewai-demo` |
 | Project | `jeff-gitcode/2` |
 | Mode | `full-workflow` — runs through non-consequential stages |
-| Stops | specification, plan, backlog, implementation review, deployment |
+| Stops | specification, plan, backlog, implementation review, deployment; closeout acceptance stops separately |
 | Also gated | image publication, credential creation |
 | Target environment | none |
 | Completion criteria | derived from the approved target-state spec, not assumed |
@@ -76,9 +76,9 @@ here — after this turn the run proceeds unattended between gates.
 | 7 | user | "Approve the plan; continue to backlog." | — | plan gate passed |
 | 8 | 4 Backlog | "Stage 4 · Backlog — a public issue needs your explicit approval. Create it, or record the deferral?" | `gh issue create`, `gh project item-add`/`item-edit` → issue URL + item ID at `Backlog`; refusal → `Backlog decision: deferred — <reason>; revisit when <condition>` | **STOP — backlog approval / report URL** |
 | 9 | 4 Backlog (ready) | "Plan approved and backlog gate passed — moving the card to `Ready`." | re-read item, require `Ready` | — |
-| 10 | 5 Implement | "Stage 5 · Implement — slice 1 model, then store, service, routes, validation, pagination. Tests written red first." | `app/models.py`, `app/store.py`, `app/main.py`, `tests/test_*.py`; focused `pytest` per slice; card → `In progress` | **STOP — human implementation review** |
-| 11 | 6 Test | "Stage 6 · Test — unit, API, E2E, lint, format, dependency audit, and each acceptance criterion." | `pytest -q`, `ruff check`, `ruff format --check`, `pip-audit`; security review because notes hold user text | **STOP — review gate before CI/CD** |
-| 12 | 7 CI/CD | "Stage 7 · CI/CD — workflow, health, structured logs, request IDs; I will not push or deploy." | `.github/workflows/*`; `gh run view <id>` for the head SHA, warnings inspected | **STOP — local vs Actions evidence** |
+| 10 | 5 Implement | "Stage 5 · Implement — slice 1 model, then store, service, routes, validation, pagination. Tests written red first." | `app/models.py`, `app/store.py`, `app/main.py`, `tests/test_*.py`; focused `pytest` per slice; card → `In progress` | — |
+| 11 | 6 Test | "Stage 6 · Test — unit, API, E2E, lint, format, dependency audit, and each acceptance criterion." | `pytest -q`, `ruff check`, `ruff format --check`, `pip-audit`; security review because notes hold user text | **STOP — implementation review, before CI/CD** |
+| 12 | 7 CI/CD | "Stage 7 · CI/CD — workflow, health, structured logs, request IDs; I will not push or deploy." | `.github/workflows/*`; `gh run view <id>` for the head SHA, warnings inspected | — evidence required, not a gate |
 | 13 | 8 Review | "Stage 8 · Review — coverage, security, architecture, performance, test gaps, standards, migration, rollback." → Go / Conditional Go / No-Go | `docs/reviews/notes-api-review.md`; card → `Done` only on clean Go | — |
 | 14 | 9 Prepare deployment | "Stage 9 · Prepare — target environment, image, secrets, migrations, rollback, smoke tests, stop conditions. Nothing applied." | infrastructure + observability artifacts | **STOP — deployment approval** |
 | 15 | 10 Deploy | "Stage 10 · Deploy — not approved, so nothing is published." | `Deployment decision: deferred — <reason>; revisit when <target approved>` | — |
@@ -87,6 +87,11 @@ here — after this turn the run proceeds unattended between gates.
 Steps 9 and 15 exist because both are easy to lose between stops: the card must
 be `Ready` before implementation and the deployment disposition must be written
 even when nothing deploys.
+
+Six markers read `STOP`; the declared gate set is five because the closeout
+acceptance is a handover, not an SDLC stage. CI/CD is not a gate at all: it runs
+between the implementation review and deployment preparation, and it produces
+evidence rather than asking for permission.
 
 ## Mandatory report at every stop
 
