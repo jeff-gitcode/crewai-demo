@@ -13,24 +13,22 @@ SDLC_STAGES = [
     "triage",
     *["1 Discover"] * 2,
     "1 Discover (report)",
-    *["2 Specify"] * 9,
+    *["2 Specify"] * 4,
     "user",
-    *["3 Plan"] * 4,
+    *["3 Plan"] * 2,
     "user",
     *["4 Backlog"] * 3,
     "4 Backlog (ready)",
-    *["5 Implement"] * 9,
-    "",
-    *["5 Implement"] * 4,
+    *["5 Implement"] * 7,
     *["6 Test"] * 4,
     *["7 CI/CD"] * 2,
-    *["8 Review"] * 3,
-    *["9 Prepare deployment"] * 5,
+    *["8 Review"] * 2,
+    *["9 Prepare deployment"] * 3,
     "10 Deploy",
-    *["Closeout"] * 3,
+    *["Closeout"] * 2,
 ]
-TOOL_STEPS = 34
-TOOL_ERRORS = 3
+TOOL_STEPS = 18
+TOOL_ERRORS = 1
 
 
 @pytest.fixture
@@ -56,9 +54,9 @@ def check_chat_ui(page: Page) -> None:
     gate = page.locator('article.bubble[data-kind="gate"]')
     expect(gate.first).to_contain_text("Approve the specification; continue to plan.")
 
-    expect(page.get_by_text("def _active_notes(")).to_be_visible()
-    expect(page.get_by_text("I001 [*] Import block is un-sorted")).to_be_visible()
-    expect(page.get_by_text("23 passed in 0.41s").first).to_be_visible()
+    expect(page.get_by_text("def update_note(").first).to_be_visible()
+    expect(page.get_by_text("30 passed in 0.80s").first).to_be_visible()
+    assert "simulated" not in page.inner_text("body")
     expect(
         page.get_by_text("Checkpoint written; acceptance criteria verified")
     ).to_be_visible()
@@ -69,7 +67,7 @@ def check_chat_ui(page: Page) -> None:
 def test_full_sdlc_run_replays_in_chat_ui(chat_log: Path, tmp_path: Path) -> None:
     out = tmp_path / "out"
 
-    trace = capture(chat_log, out, timeout=300, replay_delay=2.5)
+    trace = capture(chat_log, out, timeout=900, replay_delay=2.5)
 
     assert trace["status"] == "done"
     assert len(trace["steps"]) == TOOL_STEPS

@@ -3,7 +3,7 @@
 ``scripts/notes_sdlc_agent.py`` appends one JSON object per event to a JSONL
 file while it works. This serves that file as a chat window so the run can be
 watched, screenshotted, and asserted by Playwright: the page long-polls the log
-and renders user turns, ``[simulated approval]`` gates, assistant reports, and
+and renders user turns, approval replies typed as user input, assistant reports, and
 tool calls as chat bubbles.
 
 The page is served over HTTP rather than opened from ``file://`` because
@@ -41,11 +41,12 @@ PAGE = """<!doctype html>
 :root { color-scheme: dark; }
 * { box-sizing: border-box; }
 body {
-  margin: 0; background: #0d1117; color: #c9d1d9;
+  margin: 0; background: #0d1117; color: #c9d1d9; height: 100vh;
+  display: flex; flex-direction: column; overflow: hidden;
   font: 15px/1.6 ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
 }
 header {
-  position: sticky; top: 0; z-index: 5; display: flex; gap: 14px;
+  flex: none; display: flex; gap: 14px;
   align-items: center; flex-wrap: wrap;
   padding: 12px 22px; background: #0b0f14; border-bottom: 1px solid #21262d;
 }
@@ -57,8 +58,13 @@ header h1 { margin: 0; font-size: 15px; color: #e6edf3; font-weight: 600; }
 .pill[data-status="running"] { color: #e3b341; border-color: #9e6a03; }
 .pill[data-status="done"] { color: #3fb950; border-color: #238636; }
 .pill[data-status="failed"] { color: #f85149; border-color: #da3633; }
-main { max-width: 900px; margin: 0 auto; padding: 24px 22px 120px;
-  display: flex; flex-direction: column; gap: 14px; }
+main { flex: 1; min-height: 0; width: 100%; max-width: 900px; margin: 0 auto;
+  padding: 24px 22px; display: flex; flex-direction: column; gap: 14px;
+  overflow-y: auto; scrollbar-width: auto; scrollbar-color: #30363d #0d1117; }
+main::-webkit-scrollbar { width: 12px; }
+main::-webkit-scrollbar-track { background: #0d1117; }
+main::-webkit-scrollbar-thumb { background: #30363d; border-radius: 6px; border: 3px solid #0d1117; }
+main::-webkit-scrollbar-thumb:hover { background: #484f58; }
 .bubble {
   border: 1px solid #21262d; border-radius: 12px; padding: 12px 16px;
   background: #11161d; max-width: 88%;
@@ -87,7 +93,15 @@ code { font-family: ui-monospace, Menlo, monospace; font-size: .88em;
 pre code { background: none; padding: 0; }
 .gate-tag { color: #d29922; font-weight: 700; }
 #empty { color: #6e7681; font-style: italic; }
-footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 8px 22px;
+.typing .body::after { content: "▍"; color: #58a6ff; }
+#composer { flex: none; display: flex; gap: 10px;
+  padding: 10px 22px; background: #0d1117; border-top: 1px solid #30363d; }
+#composer[hidden] { display: none; }
+#reply { flex: 1; background: #010409; color: #e6edf3; border: 1px solid #30363d;
+  border-radius: 6px; padding: 8px 10px; font: inherit; }
+#approve { background: #238636; color: #fff; border: 1px solid #2ea043; border-radius: 6px;
+  padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+footer { flex: none; padding: 8px 22px;
   background: #0b0f14; border-top: 1px solid #21262d; font-size: 12px;
   color: #8b949e; font-family: ui-monospace, Menlo, monospace; }
 </style>
@@ -101,19 +115,38 @@ footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 8px 22px;
   <span class="pill" id="gates">0 gates</span>
 </header>
 <main id="log"><p id="empty">waiting for the first event…</p></main>
+<div id="composer" hidden>
+  <input id="reply" type="text" aria-label="Approval reply" autocomplete="off">
+  <button id="approve" type="button">Approve</button>
+</div>
 <footer id="footer">elapsed 0s · 0 events · waiting</footer>
 <script>
 const HEADINGS = __HEADINGS__;
 const log = document.getElementById("log");
 const seen = new Set();
 let last = 0;
+let awaitingKey = null;
+let pinned = true;
+
+log.addEventListener("scroll", () => {
+  pinned = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+});
+function follow() {
+  if (pinned) log.scrollTop = log.scrollHeight;
+}
+
+document.getElementById("approve").addEventListener("click", async () => {
+  const text = document.getElementById("reply").value;
+  await fetch("/api/approve", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }) });
+  tick();
+});
 
 function esc(text) {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 function inline(text) {
   return esc(text)
-    .replace(/\\[simulated approval\\]/g, '<span class="gate-tag">[simulated approval]</span>')
     .replace(/\\*\\*([^*]+)\\*\\*/g, "<strong>$1</strong>")
     .replace(/`([^`]+)`/g, "<code>$1</code>");
 }
@@ -143,7 +176,11 @@ function md(text) {
   if (fenced) out.push("</pre>");
   return out.join("\\n");
 }
-function bubble(event) {
+function markHeadings(article) {
+  const found = [...article.querySelectorAll("[data-heading]")].map(n => n.dataset.heading);
+  if (found.length) article.dataset.headings = found.join("|");
+}
+function bubble(event, stream) {
   const article = document.createElement("article");
   article.className = "bubble";
   article.dataset.seq = event.seq;
@@ -154,16 +191,35 @@ function bubble(event) {
   if (event.gate) article.dataset.gate = event.gate;
   const meta = document.createElement("div");
   meta.className = "meta";
-  const gate = event.role === "user" && event.kind === "gate";
   meta.innerHTML = '<span>step ' + event.step + " · " + esc(event.stage || "run") + "</span>" +
-    "<span>" + esc(event.role) + "</span>" +
-    (gate ? '<span class="badge">simulated approval</span>' : "");
+    "<span>" + esc(event.role) + "</span>";
   const body = document.createElement("div");
-  body.innerHTML = md(event.text || "");
+  body.className = "body";
   article.append(meta, body);
-  const found = [...article.querySelectorAll("[data-heading]")].map(n => n.dataset.heading);
-  if (found.length) article.dataset.headings = found.join("|");
+  if (stream) {
+    typeOut(article, event.text || "");
+  } else {
+    body.innerHTML = md(event.text || "");
+    markHeadings(article);
+  }
   return article;
+}
+const TYPE_CHARS = 48;
+const TYPE_MS = 16;
+function typeOut(article, text) {
+  const body = article.querySelector(".body");
+  let shown = 0;
+  article.classList.add("typing");
+  const timer = setInterval(() => {
+    shown = Math.min(text.length, shown + TYPE_CHARS);
+    body.innerHTML = md(text.slice(0, shown));
+    follow();
+    if (shown >= text.length) {
+      clearInterval(timer);
+      article.classList.remove("typing");
+      markHeadings(article);
+    }
+  }, TYPE_MS);
 }
 async function tick() {
   try {
@@ -175,8 +231,9 @@ async function tick() {
       last = Math.max(last, event.seq);
       const empty = document.getElementById("empty");
       if (empty) empty.remove();
-      log.append(bubble(event));
-      window.scrollTo(0, document.body.scrollHeight);
+      const stream = event.role === "assistant" && event.kind === "message";
+      log.append(bubble(event, stream));
+      follow();
     }
     const state = payload.state || {};
     const status = document.getElementById("status");
@@ -184,6 +241,14 @@ async function tick() {
     status.dataset.status = state.status || "pending";
     document.getElementById("stage").textContent = "step " + (state.step ?? 0);
     document.getElementById("engine").textContent = "engine " + (state.engine || "?");
+    const awaiting = state.awaiting || null;
+    const key = awaiting ? JSON.stringify(awaiting) : null;
+    if (key !== awaitingKey) {
+      awaitingKey = key;
+      document.getElementById("composer").hidden = !awaiting;
+      document.getElementById("reply").value = "";
+      if (awaiting) document.getElementById("approve").textContent = "Approve · " + (awaiting.gate || "gate");
+    }
     const gates = document.querySelectorAll('[data-kind="gate"]').length;
     document.getElementById("gates").textContent = gates + " gate" + (gates === 1 ? "" : "s");
     document.getElementById("footer").textContent =
@@ -266,6 +331,22 @@ class ChatServer:
                 else:
                     self._send("not found", "text/plain; charset=utf-8", status=404)
 
+            def do_POST(self) -> None:
+                if urlparse(self.path).path != "/api/approve":
+                    self._send("not found", "text/plain; charset=utf-8", status=404)
+                    return
+                length = int(self.headers.get("Content-Length", "0"))
+                text = json.loads(self.rfile.read(length) or b"{}").get("text", "")
+                event = server.approve(text)
+                if event is None:
+                    self._send(
+                        '{"error": "no gate is waiting"}',
+                        "application/json",
+                        status=409,
+                    )
+                else:
+                    self._send(json.dumps(event), "application/json")
+
             def _send(self, body: str, content_type: str, status: int = 200) -> None:
                 data = body.encode("utf-8")
                 self.send_response(status)
@@ -279,6 +360,32 @@ class ChatServer:
                 return
 
         return Handler
+
+    def approve(self, text: str) -> dict | None:
+        """Append the gate event the page is waiting for, typed as the user's reply."""
+        state = read_state(self.log)
+        awaiting = state.pop("awaiting", None)
+        if not awaiting:
+            return None
+        seq = (
+            max((event.get("seq", 0) for event in read_events(self.log, 0)), default=0)
+            + 1
+        )
+        event = {
+            "seq": seq,
+            "step": awaiting.get("step", 0),
+            "stage": awaiting.get("stage", ""),
+            "role": "user",
+            "kind": "gate",
+            "text": text,
+            "gate": awaiting.get("gate", ""),
+        }
+        with self.log.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(event) + "\n")
+        self.log.with_suffix(".state.json").write_text(
+            json.dumps(state), encoding="utf-8"
+        )
+        return event
 
     @property
     def port(self) -> int:

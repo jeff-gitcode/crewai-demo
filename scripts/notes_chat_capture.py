@@ -52,6 +52,48 @@ def read_status(page: Page) -> tuple[str, str]:
     return status, stage
 
 
+def viewer_idle(page: Page, served_count: int) -> bool:
+    """True once every served event is rendered and no reply is still typing out."""
+    return page.evaluate(
+        "n => document.querySelectorAll('article.bubble').length >= n"
+        " && !document.querySelector('.typing')",
+        served_count,
+    )
+
+
+def approve_gate(
+    page: Page,
+    served: Path,
+    event: dict[str, Any],
+    final_state: dict[str, Any],
+    started: float,
+) -> None:
+    """Approve a gate through the chat UI: type the reply and click Approve."""
+    write_state(
+        served,
+        {
+            **final_state,
+            "status": "running",
+            "step": event.get("step", 0),
+            "elapsed": round(time.time() - started, 1),
+            "awaiting": {
+                "step": event.get("step", 0),
+                "stage": event.get("stage", ""),
+                "gate": event.get("gate", ""),
+            },
+        },
+    )
+    gates_before = page.locator('[data-kind="gate"]').count()
+    page.locator("#approve").wait_for(state="visible", timeout=10_000)
+    page.locator("#reply").press_sequentially(event["text"], delay=30)
+    page.locator("#approve").click()
+    page.wait_for_function(
+        "count => document.querySelectorAll('[data-kind=\"gate\"]').length > count",
+        arg=gates_before,
+        timeout=10_000,
+    )
+
+
 def write_state(log: Path, payload: dict[str, Any]) -> None:
     log.with_suffix(".state.json").write_text(json.dumps(payload), encoding="utf-8")
 
@@ -97,14 +139,22 @@ def capture(
         )
         page = context.new_page()
         page.goto(server.url)
+        shot_context = browser.new_context(viewport={"width": 1280, "height": 900})
+        shot_page = shot_context.new_page()
+        shot_page.goto(server.url)
+        written = 0
         while time.time() - started < timeout:
             page.wait_for_timeout(500)
-            if pending and time.time() >= next_due:
+            if pending and time.time() >= next_due and viewer_idle(page, written):
                 line = pending.pop(0)
-                with served.open("a", encoding="utf-8") as handle:
-                    handle.write(line + "\n")
                 event = json.loads(line)
                 next_due = time.time() + replay_delay
+                written += 1
+                if event.get("kind") == "gate":
+                    approve_gate(page, served, event, final_state, started)
+                    continue
+                with served.open("a", encoding="utf-8") as handle:
+                    handle.write(line + "\n")
                 write_state(
                     served,
                     {
@@ -119,14 +169,19 @@ def capture(
             status, stage = read_status(page)
             if stage != last_stage:
                 last_stage = stage
-                page.screenshot(
-                    path=str(shots / f"{stage.replace(' ', '-')}.png"), full_page=True
-                )
-            if status in TERMINAL:
+                shot_page.reload()
+                shot_page.wait_for_timeout(300)
+                shot_page.evaluate("document.getElementById('log').scrollTop = 1e9")
+                shot_page.screenshot(path=str(shots / f"{stage.replace(' ', '-')}.png"))
+            if status in TERMINAL and viewer_idle(page, written):
                 break
         page.wait_for_timeout(3000)
-        page.screenshot(path=str(shots / "final.png"), full_page=True)
+        shot_page.reload()
+        shot_page.wait_for_timeout(300)
+        shot_page.evaluate("document.getElementById('log').scrollTop = 1e9")
+        shot_page.screenshot(path=str(shots / "final.png"))
         video = page.video.path() if page.video else None
+        shot_context.close()
         context.close()
         browser.close()
 

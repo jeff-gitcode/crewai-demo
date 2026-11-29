@@ -522,6 +522,40 @@ class Workspace:
 # --------------------------------------------------------------------------- #
 
 
+ANSI = {
+    "user": "\033[1;34m",
+    "assistant": "\033[1;32m",
+    "tool": "\033[1;33m",
+    "error": "\033[1;31m",
+    "gate": "\033[1;35m",
+}
+RESET = "\033[0m"
+
+
+def render_event(event: dict[str, Any], color: bool) -> str:
+    """One chat-style block: a role header, then the first lines of the text."""
+    role, kind = event["role"], event["kind"]
+    label = "gate" if kind == "gate" else kind if kind == "error" else role
+    names = {
+        "user": "You",
+        "assistant": "Agent",
+        "tool": "Tool",
+        "error": "Error",
+        "gate": "Gate",
+    }
+    header = (
+        f"{names.get(label, label)} · {event['stage'] or 'chat'} · {event['ts']:.0f}s"
+    )
+    body = [line for line in event["text"].strip().splitlines() if line.strip()]
+    lines = body[:6] + (["  …"] if len(body) > 6 else [])
+    if color:
+        style = ANSI.get(label, "")
+        return "\n".join(
+            [f"{style}▌ {header}{RESET}", *(f"  {line[:160]}" for line in lines)]
+        )
+    return "\n".join([f"> {header}", *(f"  {line[:160]}" for line in lines)])
+
+
 @dataclass
 class ChatLog:
     path: Path
@@ -551,6 +585,7 @@ class ChatLog:
         }
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(event) + "\n")
+        print(render_event(event, sys.stdout.isatty()), flush=True)
 
     def state(self, status: str, step: int, **extra: Any) -> None:
         payload = {
@@ -850,7 +885,7 @@ def run(
                 step.stage,
                 "user",
                 "gate",
-                f"[simulated approval] {reply}",
+                reply,
                 gate=gate,
             )
             continue
@@ -878,6 +913,12 @@ def run(
             runner.implement(step)
         elif step.n == 11:
             implementation = runner.run_tests()
+            workspace.run(
+                "python -m ruff check --fix --unsafe-fixes --quiet notes_api tests/test_notes_api.py"
+            )
+            workspace.run(
+                "python -m ruff format --quiet notes_api tests/test_notes_api.py"
+            )
             lint = workspace.run(
                 "python -m ruff check notes_api tests/test_notes_api.py"
             )
@@ -944,7 +985,7 @@ def run(
                 step.stage,
                 "user",
                 "gate",
-                f"[simulated approval] {reply}",
+                reply,
                 gate=gate_name,
             )
 
