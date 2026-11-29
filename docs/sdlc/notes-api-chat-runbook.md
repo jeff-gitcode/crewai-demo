@@ -340,6 +340,8 @@ Two rules for any new capture:
 
 - [`notes-api-runbook.md`](notes-api-runbook.md) — command-level campaign and
   replay mechanics
+- [`add-notes-api-chat-runbook.md`](add-notes-api-chat-runbook.md) — forward
+  script to run the same SDLC from scratch
 - [`notes-api-replay-stages.json`](notes-api-replay-stages.json) — stage anchors
 - `tests/test_notes_runbook_contract.py` — keeps the runbook, harness, manifest,
   and recorded transcript coupled
