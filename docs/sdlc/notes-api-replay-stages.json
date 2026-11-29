@@ -20,12 +20,12 @@
     "detail": "I wrote docs/plans/notes-api-implementation-plan.md: changed model, store, route, test, README, and container naming; focused and full verification; dependency audit and Docker build; an actual-port smoke test; and rollback by discarding the detached worktree. The plan approval gate was recorded before any code changed."
   },
   {
-    "match": "notes-api-checkpoint\\.md",
+    "match": "issues/7",
     "stage": "Stage 4 · Backlog",
     "detail": "I recorded the backlog disposition in the checkpoint. A ticket is created only with explicit authorization, in which case I capture the exact issue URL and Project item ID at creation time; otherwise the checkpoint says the backlog stage was deferred, with the reason and the condition to revisit, so a skipped ticket can never be mistaken for a created one."
   },
   {
-    "match": "e9c59f14",
+    "match": "Backlog → Ready",
     "stage": "Stage 5 · Ready",
     "detail": "Before mutating the card I re-read the item, confirmed it was at Backlog, and confirmed the plan approval and a single execution owner. Only then did Ready become the verified status, so no second agent can start parallel work."
   },
@@ -45,7 +45,7 @@
     "detail": "I started uvicorn on an available port that no unrelated service held, verified health, then exercised create, list, update, delete, 422 for ID 0, and 404 after deletion on the actual URL. I stopped only the campaign process and confirmed the port no longer responded, and I reported the URL I verified rather than the port I originally hoped for."
   },
   {
-    "match": "aa72cc5a",
+    "match": "\"status\":\"In review\"",
     "stage": "Stage 9 · In review",
     "detail": "Only after every check and smoke step passed did the card reach In review, and I re-read it to verify that status. A failing implementation or test would have kept it In progress instead."
   },
@@ -55,7 +55,7 @@
     "detail": "I reviewed spec and acceptance coverage, security and public API behavior, validation and error responses, logging and secret exposure, dependency and container risk, test completeness, and the residual POC limitations. The verdict applies to the same revision that was tested, not to an earlier one."
   },
   {
-    "match": "98236657",
+    "match": "\"status\":\"Done\"",
     "stage": "Stage 11 · Done",
     "detail": "The card moved to Done only after a same-revision Go with no unresolved conditions, and I verified the new status. Done is review evidence only: it is not deployment and it is not user acceptance."
   },

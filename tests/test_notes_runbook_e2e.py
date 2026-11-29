@@ -18,6 +18,7 @@ from playwright.sync_api import Page, expect
 ROOT = Path(__file__).resolve().parents[1]
 REPLAY = ROOT / "scripts" / "sdlc_chat_replay.py"
 MANIFEST = ROOT / "docs" / "sdlc" / "notes-api-replay-stages.json"
+TRANSCRIPT = ROOT / "tests" / "fixtures" / "notes-api-sdlc-events.jsonl"
 XSS_PAYLOAD = '<script>alert("xss")</script> <img src=x onerror=alert(1)>'
 
 
@@ -29,6 +30,21 @@ def unescape(pattern: str) -> str:
     return pattern.replace("\\", "")
 
 
+def recorded_user_messages() -> int:
+    return sum(
+        1
+        for line in TRANSCRIPT.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+        and json.loads(line)["type"] == "user.message"
+        and json.loads(line)["data"].get("content", "").strip()
+    )
+
+
+def recorded_branch() -> str:
+    first = TRANSCRIPT.read_text(encoding="utf-8").splitlines()[0]
+    return json.loads(first)["data"]["context"]["branch"]
+
+
 def expected_stages() -> list[str]:
     """Run order: anchored stages first, then the manifest's trailing decisions."""
     entries = manifest()
@@ -38,51 +54,16 @@ def expected_stages() -> list[str]:
 
 
 def write_session(path: Path) -> Path:
-    events: list[dict] = [
-        {
-            "type": "session.start",
-            "data": {
-                "sessionId": "notes-api-sdlc-e2e",
-                "startTime": "2026-11-29T09:00:00Z",
-                "context": {
-                    "cwd": "/tmp/notes-api-sdlc",
-                    "repository": "jeff-gitcode/crewai-demo",
-                    "branch": "feat/notes-api",
-                },
-            },
-        },
-        {
-            "type": "user.message",
-            "data": {"content": "Run the SDLC for Notes API from discovery to review."},
-        },
+    """Copy the recorded campaign transcript and add one hostile chat message."""
+    events = [
+        json.loads(line)
+        for line in TRANSCRIPT.read_text(encoding="utf-8").splitlines()
+        if line.strip()
     ]
-    for index, entry in enumerate(entry for entry in manifest() if entry.get("match")):
-        evidence = unescape(entry["match"])
-        call_id = f"call-{index}"
-        events.append(
-            {
-                "type": "tool.execution_start",
-                "data": {
-                    "toolCallId": call_id,
-                    "toolName": "bash",
-                    "toolTitle": "Collect stage evidence",
-                    "arguments": {"command": f"grep -r '{evidence}' ."},
-                },
-            }
-        )
-        events.append(
-            {
-                "type": "tool.execution_complete",
-                "data": {
-                    "toolCallId": call_id,
-                    "success": "true",
-                    "result": f"verified {evidence}",
-                },
-            }
-        )
     events.append(
         {
             "type": "assistant.message",
+            "timestamp": "2026-11-28T09:53:30Z",
             "data": {"content": f"Rendered payload stays text: {XSS_PAYLOAD}"},
         }
     )
@@ -99,6 +80,8 @@ def run_replay(session: Path, out: Path, video_dir: Path, shot: Path):
         str(REPLAY),
         "--session",
         str(session),
+        "--limit",
+        "1000",
         "--stages",
         str(MANIFEST),
         "--out",
@@ -108,7 +91,7 @@ def run_replay(session: Path, out: Path, video_dir: Path, shot: Path):
         "--screenshot",
         str(shot),
         "--speed",
-        "6",
+        "20",
         "--hold-ms",
         "50",
     ]
@@ -133,9 +116,7 @@ def test_notes_sdlc_replay_renders_every_stage_and_leaves_media(
     stages = expected_stages()
     assert summary["stage_bands"] == len(stages)
     assert summary["rendered"]["stages"] == len(stages)
-    assert summary["rendered"]["tools"] == len(
-        [entry for entry in manifest() if entry.get("match")]
-    )
+    assert summary["rendered"]["tools"] > 0
     assert out.is_file() and out.stat().st_size > 0
     assert shot.is_file() and shot.stat().st_size > 1000
     recordings = [path for path in videos.glob("*.webm") if path.stat().st_size > 0]
@@ -144,7 +125,7 @@ def test_notes_sdlc_replay_renders_every_stage_and_leaves_media(
     page.goto(out.as_uri())
     expect(page).to_have_title("SDLC run replay")
     expect(page.locator("#meta")).to_contain_text("jeff-gitcode/crewai-demo")
-    expect(page.locator("#meta")).to_contain_text("feat/notes-api")
+    expect(page.locator("#meta")).to_contain_text(recorded_branch())
 
     rendered_stages = page.locator(".bubble.stage .who").all_inner_texts()
     assert rendered_stages == [f"assistant · {stage}" for stage in stages]
@@ -156,9 +137,8 @@ def test_notes_sdlc_replay_renders_every_stage_and_leaves_media(
     )
     assert last_three == [f"assistant · {stage}" for stage in stages[-3:]]
 
-    expect(page.locator(".row.user")).to_have_count(1)
-    tools = len([entry for entry in manifest() if entry.get("match")])
-    expect(page.locator(".tool .result.ok")).to_have_count(tools)
+    expect(page.locator(".row.user")).to_have_count(recorded_user_messages())
+    expect(page.locator(".tool .result.ok").first).to_be_visible()
 
     body_text = page.locator("body").inner_text()
     assert XSS_PAYLOAD in body_text

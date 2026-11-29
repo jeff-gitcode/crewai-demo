@@ -258,19 +258,27 @@ def load_stage_specs(path: Path) -> list[dict[str, Any]]:
 def resolve_stages(
     specs: list[dict[str, Any]], items: list[ChatItem]
 ) -> dict[int, dict[str, str]]:
-    """Map each stage to the chat item it narrates, resolving anchors by evidence."""
+    """Map each stage to the chat item it narrates, resolving anchors by evidence.
+
+    Anchors are searched in manifest order, each one starting after the item the
+    previous anchor resolved to, so a single patch that lists several files
+    cannot anchor two stages to the same chat item.
+    """
     stages: dict[int, dict[str, str]] = {}
     trailing = len(items)
+    cursor = 0
     for spec in specs:
         payload = {"stage": spec["stage"], "detail": spec["detail"]}
         if spec["match"] is not None:
             pattern = re.compile(spec["match"], re.IGNORECASE)
-            for index, item in enumerate(items):
+            for index in range(cursor, len(items)):
+                item = items[index]
                 haystack = (
                     f"{item.text}\n{item.meta}\n{item.tool_name}\n{item.tool_title}"
                 )
                 if pattern.search(haystack):
                     key = index
+                    cursor = index + 1
                     break
             else:
                 raise SystemExit(

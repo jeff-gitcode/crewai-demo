@@ -48,7 +48,11 @@ The runbook supports two capture modes, both driven by Playwright:
 | Transcript chat replay | `scripts/sdlc_chat_replay.py` | The recorded agent chat with per-stage narration, secrets redacted |
 
 Both modes depend on this runbook producing the evidence named below. Emit each
-step in order, with the exact artifact name, so the replay anchors resolve:
+step in order, with the exact artifact name, so the replay anchors resolve.
+Anchors are searched in this order, each starting after the previous one, so one
+patch that lists several documents cannot anchor two stages to the same item.
+Build evidence the run really leaves: a created ticket, a status read back from
+`gh project item-list`, or a named document, not a settings value.
 
 | Runbook section | Replay stage | Evidence the replay matches |
 |---|---|---|
@@ -56,14 +60,14 @@ step in order, with the exact artifact name, so the replay anchors resolve:
 | 2. Discover | `Stage 1 · Discover` | `docs/discovery/notes-api-discovery.md` |
 | 3. Specify | `Stage 2 · Specify` | `docs/specs/notes-api-target-state.md` |
 | 4. Plan | `Stage 3 · Plan` | `docs/plans/notes-api-implementation-plan.md` |
-| 5. Backlog | `Stage 4 · Backlog` | `docs/sdlc/notes-api-checkpoint.md` |
-| 6. Move the card to Ready | `Stage 5 · Ready` | Ready option `e9c59f14` |
+| 5. Backlog | `Stage 4 · Backlog` | created ticket `issues/7`, recorded in the checkpoint |
+| 6. Move the card to Ready | `Stage 5 · Ready` | kanban verified `Backlog → Ready` |
 | 7. Start implementation | `Stage 6 · Implement` | `NoteCreate` |
 | 8-9. Focused and full verification | `Stage 7 · Test` | `pytest` |
 | 10. Live smoke test | `Stage 8 · Live smoke` | `uvicorn app.main:app` |
-| 11. Move to In review | `Stage 9 · In review` | In review option `aa72cc5a` |
+| 11. Move to In review | `Stage 9 · In review` | item read back as `"status":"In review"` |
 | 12. Review | `Stage 10 · Review` | `docs/reviews/notes-api-review.md` |
-| 13. Move to Done | `Stage 11 · Done` | Done option `98236657` |
+| 13. Move to Done | `Stage 11 · Done` | item read back as `"status":"Done"` |
 | 14. Acceptance | `Acceptance` | appended after the last chat item |
 | Out of scope | `Deployment decision · deferred` | appended after the last chat item |
 
@@ -562,7 +566,16 @@ uv run --locked python scripts/sdlc_chat_replay.py \
 
 Use `--since`/`--until` instead of `--grep`/`--limit` when the session contains
 other work; the timestamp window is inclusive and is the reliable way to isolate
-one run.
+one run. Raise `--limit` past the number of chat items in the window: the default
+80 truncates the replay, and any stage whose evidence falls outside the slice then
+fails with `--stages match found nothing`.
+
+`tests/fixtures/notes-api-sdlc-events.jsonl` is the recorded campaign window
+(09:26-09:54 UTC on 2026-11-28) with message bodies trimmed and secrets redacted.
+The contract tests replay it, so the anchors are validated against a real
+transcript instead of one built from the manifest itself. When the runbook changes
+in a way that changes what a run leaves behind, recapture the window and update
+the anchors and the Replay capture table together.
 
 Manifest rules:
 
@@ -594,11 +607,12 @@ Require:
   `ffmpeg -ss 5 -i <file> -frames:v 1 /tmp/frame.png`
 
 This pipeline is exercised end to end by
-`uv run --locked pytest -q tests/test_notes_runbook_e2e.py`: it builds a
-transcript from the manifest, runs this CLI in Chromium, and asserts every stage
-renders in run order, tool results render, the inline payload stays text, and the
-video and screenshot are written. `tests/test_notes_runbook_contract.py` keeps
-the runbook, the live harness, and the manifest from drifting apart.
+`uv run --locked pytest -q tests/test_notes_runbook_e2e.py`: it replays the
+recorded campaign window in Chromium and asserts every stage renders in run order,
+tool results render, an inline payload stays text, and the video and screenshot
+are written. `tests/test_notes_runbook_contract.py` keeps the runbook, the live
+harness, the manifest, and the recorded transcript from drifting apart, including
+that anchors resolve in chronological order.
 
 Record the replay paths, the verified URL and port, the counts, and any anchor
 you had to adjust in the checkpoint. Replay artifacts live under `.e2e/`, which

@@ -11,10 +11,13 @@ import json
 import re
 from pathlib import Path
 
+from scripts.sdlc_chat_replay import load_replay, load_stage_specs, resolve_stages
+
 ROOT = Path(__file__).resolve().parents[1]
 RUNBOOK = ROOT / "docs" / "sdlc" / "notes-api-runbook.md"
 MANIFEST = ROOT / "docs" / "sdlc" / "notes-api-replay-stages.json"
 HARNESS = ROOT / "scripts" / "playwright_notes_runbook.py"
+TRANSCRIPT = ROOT / "tests" / "fixtures" / "notes-api-sdlc-events.jsonl"
 
 
 def runbook_text() -> str:
@@ -145,3 +148,14 @@ def test_manifest_trailing_entries_come_last_and_are_tagged() -> None:
         "Acceptance",
         "Closeout",
     }
+
+
+def test_manifest_resolves_in_run_order_against_the_recorded_transcript() -> None:
+    items = load_replay(TRANSCRIPT, None, 0, 10**9).items
+    stages = resolve_stages(load_stage_specs(MANIFEST), items)
+
+    assert [stages[index]["stage"] for index in sorted(stages)] == [
+        entry["stage"] for entry in manifest()
+    ]
+    stamps = [items[index].timestamp for index in sorted(stages) if index < len(items)]
+    assert stamps == sorted(stamps)
