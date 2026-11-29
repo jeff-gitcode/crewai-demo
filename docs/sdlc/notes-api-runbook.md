@@ -14,6 +14,11 @@ Every stage below is written so the run can be captured as a Playwright replay
 (Section 15): either as a live stage dashboard over the real subprocess checks,
 or as a chat replay of the recorded transcript with per-stage narration.
 
+This file drives the stages with shell commands. To drive the same stages by
+chat prompts, with the skill itself acting on each one, use
+[`notes-api-chat-runbook.md`](notes-api-chat-runbook.md); both share this file's
+artifacts, gates, and replay manifest.
+
 ## Preconditions
 
 - `git`, `gh`, `uv`, Docker, and Python 3.12 are available.
