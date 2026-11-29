@@ -281,11 +281,27 @@ Required final evidence:
 
 - tests pass, including positive-ID `422` behavior
 - Playwright browser smoke test passes if the selected scope includes UI/browser
-  verification
+  verification (run it locally: `uv run --locked pytest -q -m browser` or
+  `npm run e2e:test`; see the cloud deferral note below)
 - Ruff lint and format pass
 - dependency audit has no unresolved blocking vulnerability
 - Docker image builds
 - OpenAPI contains `/notes` and does not contain `/todos`
+
+### Cloud verification deferral
+
+TesterArmy cloud runs are deferred for one month (decided `2026-11-29`,
+revisit `2026-12-29`). During this window:
+
+- do not run `ta auth`, create a cloud project, or queue `ta tests run` /
+  `ta discover`
+- collect browser evidence locally with `uv run --locked pytest -q -m browser`
+  or `npm run e2e:test`
+- treat `npm run testerarmy:status` reporting `"authenticated": false` as
+  expected, not a failure
+
+Re-enable cloud coverage only after explicit authorization and a
+cloud-reachable target URL (tunnel or deployed environment) is available.
 
 ## 10. Live smoke test
 
@@ -458,7 +474,9 @@ revert or modify the published Todo application.
 - [ ] Backlog authority explicitly recorded
 - [ ] One issue and one Project item verified
 - [ ] `Backlog -> Ready -> In progress -> In review -> Done` verified
-- [ ] 53+ relevant tests pass
+- [ ] 53+ relevant tests pass, including positive-ID `422` behavior
+- [ ] local browser verification passes (`pytest -m browser` or `npm run e2e:test`)
+- [ ] no TesterArmy cloud authentication or cloud run performed (deferred)
 - [ ] Ruff lint and format pass
 - [ ] dependency audit passes
 - [ ] Docker build passes

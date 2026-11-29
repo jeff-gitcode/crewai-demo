@@ -1,10 +1,20 @@
 import type { E2EConfig } from "e2e";
+import { acp } from "@e2e-dev/acp";
 import { web } from "@e2e-dev/web";
 
 export default {
   tests: "tests/**/*.e2e.ts",
   workers: 1,
   video: "on",
+  agents: {
+    default: {
+      executor: acp({
+        command: "copilot",
+        args: ["--acp", "--no-ask-user", "--allow-tool=e2e_step-*"],
+        name: "github-copilot-cli",
+      }),
+    },
+  },
   targets: [
     {
       name: "todo-api-docs",
