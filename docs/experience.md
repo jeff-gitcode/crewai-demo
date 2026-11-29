@@ -58,6 +58,11 @@
 - Video delivery in WSL2 needs one working path, tested once. `explorer.exe <path>` returned failure and opened nothing, while `cp` into `/mnt/c/Users/Public/` followed by `cmd.exe /c start "" "C:\..."` launched the player; verifying the player process is the only way to know it worked.
 - Record the recording's own configuration. A viewport that differs from `record_video_size` produces scaled or cropped output, and a headless context without an explicit size yields a video whose text is unreadable at normal zoom.
 
+- A passing E2E assertion on the run log does not prove the recording. A green test coexisted with a video that showed a different viewer version and a stalled replay, so review sampled frames from the exact file the run reports in its trace, not whichever video is newest on disk.
+- Commit each validated viewer state before changing it further. Undoing an untested restyle meant hand-reversing edits because no commit captured the working state.
+- Run a long browser replay with output to a log file and check it early. A hung capture ran for about ten minutes before anyone looked.
+- Study the reference recording before restyling from screenshots. The behaviour (composer, typed replies, working state, stage timing) is only visible in motion; a still screenshot shows layout but not the flow.
+
 ## Runbook Verification and MCP Lessons
 
 - A document that contradicts itself is a defect, and rendering it is how you find it. The Add Notes API chat runbook declared five gates in its mode table but marked eight `STOP` markers in its steps table: the implementation review was counted twice (once for the stage, once more as "before CI/CD") and CI evidence had been promoted to a human gate. Its own browser test found this; reading the Markdown had passed over it several times.

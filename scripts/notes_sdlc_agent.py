@@ -18,7 +18,7 @@ is ever JSON.
 
 Engines:
 
-``opencode-go``  DeepSeek V4.1 Flash on OpenCode Go (default; key from
+``opencode-go``  Claude Haiku 5.5 on OpenCode Go (default; key from
                  ``OPENCODE_GO_API_KEY`` or the ``ocgo`` entry in ~/.copilot/providers.json)
 ``ollama``   local model over the Ollama HTTP API (``gemma4:e4b``)
 ``copilot``  the Copilot CLI in non-interactive mode (``-p``); needs quota left
@@ -116,6 +116,7 @@ DOC_FILES: dict[int, list[str]] = {
 }
 
 GATE_FOR_USER_ROW = {5: "Specification", 7: "Plan"}
+GATE_TIMEOUT_S = 1800
 GATE_AFTER_STEP = {
     8: (
         "Backlog",
@@ -317,7 +318,7 @@ class OpenCodeGoEngine:
 
     def __init__(
         self,
-        model: str = "deepseek-v4.1-flash",
+        model: str = "claude-haiku-5-5",
         api_key: str | None = None,
         base_url: str = OPENCODE_GO_BASE,
         timeout: int = 1200,
@@ -563,11 +564,53 @@ class ChatLog:
     worktree: Path
     seq: int = 0
     started: float = field(default_factory=time.time)
+    interactive: bool = False
+    terminal: bool = False
 
     def __post_init__(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text("", encoding="utf-8")
         self.state("running", 0)
+
+    def await_gate(self, step: int, stage: str, gate: str) -> str:
+        """Pause at a gate until a reply arrives; return it."""
+        if self.terminal:
+            self.state(
+                "running",
+                step,
+                awaiting={"step": step, "stage": stage, "gate": gate},
+            )
+            print(f"\n[gate:{gate}] type your reply and press Enter:", flush=True)
+            text = sys.stdin.readline().strip()
+            self.emit(step, stage, "user", "gate", text, gate=gate)
+            return text
+        answered = max((e.get("seq", 0) for e in self.events_after(-1)), default=0)
+        self.state(
+            "running",
+            step,
+            awaiting={"step": step, "stage": stage, "gate": gate},
+        )
+        deadline = time.time() + GATE_TIMEOUT_S
+        while time.time() < deadline:
+            for event in self.events_after(answered):
+                if event.get("kind") == "gate":
+                    self.state("running", step)
+                    return str(event.get("text", ""))
+            time.sleep(0.5)
+        raise TimeoutError(f"no reply for gate '{gate}' within {GATE_TIMEOUT_S}s")
+
+    def events_after(self, seq: int) -> list[dict[str, Any]]:
+        events: list[dict[str, Any]] = []
+        for line in self.path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if event.get("seq", 0) > seq:
+                events.append(event)
+        return events
 
     def emit(
         self, step: int, stage: str, role: str, kind: str, text: str, **extra: Any
@@ -746,13 +789,14 @@ class Runner:
         self.error(step, f"could not produce {rel}")
         return False
 
-    def document(self, step: Step) -> None:
+    def document(self, step: Step) -> list[str]:
         goal = TASK_GOALS[step.n]
         made = [
             rel
             for rel in DOC_FILES[step.n]
-            if self.produce(step, goal, rel, max_tokens=1500)
+            if self.produce(step, goal, rel, max_tokens=2600, attempts=4)
         ]
+        missing = [rel for rel in DOC_FILES[step.n] if rel not in made]
         body = self.report(
             step,
             "Artifacts written during the run and verified on disk."
@@ -763,6 +807,7 @@ class Runner:
             self.next_of(step),
         )
         self.say(step, f"{step.says}\n\n{body}")
+        return missing
 
     def measured(
         self, step: Step, outcome: str, remaining: str, next_stage: str
@@ -872,6 +917,7 @@ def run(
     )
 
     started = time.time()
+    missing_docs: list[str] = []
     for step in steps:
         if step.n < 2 or (only and step.n not in only):
             continue
@@ -879,19 +925,21 @@ def run(
 
         if step.role == "user":
             gate = GATE_FOR_USER_ROW.get(step.n, "Approval")
-            reply = replies.get(gate, "Approve; continue.")
-            log.emit(
-                step.n,
-                step.stage,
-                "user",
-                "gate",
-                reply,
-                gate=gate,
-            )
+            if log.interactive:
+                log.await_gate(step.n, step.stage, gate)
+            else:
+                log.emit(
+                    step.n,
+                    step.stage,
+                    "user",
+                    "gate",
+                    replies.get(gate, "Approve; continue."),
+                    gate=gate,
+                )
             continue
 
         if step.n in DOC_FILES:
-            runner.document(step)
+            missing_docs.extend(runner.document(step))
         elif step.n == 3:
             runner.measured(
                 step,
@@ -980,15 +1028,26 @@ def run(
         injected = GATE_AFTER_STEP.get(step.n)
         if injected:
             gate_name, reply = injected
-            log.emit(
-                step.n,
-                step.stage,
-                "user",
-                "gate",
-                reply,
-                gate=gate_name,
-            )
+            if log.interactive:
+                log.await_gate(step.n, step.stage, gate_name)
+            else:
+                log.emit(
+                    step.n,
+                    step.stage,
+                    "user",
+                    "gate",
+                    reply,
+                    gate=gate_name,
+                )
 
+    if missing_docs:
+        log.state(
+            "failed",
+            16,
+            seconds=round(time.time() - started, 1),
+            missing=missing_docs,
+        )
+        return 1
     log.state("done", 16, seconds=round(time.time() - started, 1), tests=runner.tests)
     return 0 if runner.tests.get("acceptance", {}).get("code", 0) == 0 else 1
 
@@ -1004,7 +1063,7 @@ def main(argv: list[str] | None = None) -> int:
         "--model",
         default=None,
         help=(
-            "engine model (default: deepseek-v4.1-flash for opencode-go, "
+            "engine model (default: claude-haiku-5-5 for opencode-go, "
             "gemma4:e4b for ollama, auto for copilot)"
         ),
     )
@@ -1020,6 +1079,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--only", default="", help="comma-separated step numbers (debugging)"
     )
+    parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help="pause at each gate until a reply is typed in the chat UI",
+    )
+    parser.add_argument(
+        "--terminal",
+        action="store_true",
+        help="pause at each gate and read the reply from this terminal's stdin",
+    )
     args = parser.parse_args(argv)
 
     if not args.worktree.is_dir():
@@ -1027,13 +1096,19 @@ def main(argv: list[str] | None = None) -> int:
 
     engine: Engine
     if args.engine == "opencode-go":
-        engine = OpenCodeGoEngine(args.model or "deepseek-v4.1-flash")
+        engine = OpenCodeGoEngine(args.model or "claude-haiku-5-5")
     elif args.engine == "ollama":
         engine = OllamaEngine(args.model or "gemma4:e4b")
     else:
         engine = CopilotEngine(args.model or "auto")
     only = {int(n) for n in args.only.split(",") if n.strip().isdigit()} or None
-    log = ChatLog(args.log, engine.label, args.worktree)
+    log = ChatLog(
+        args.log,
+        engine.label,
+        args.worktree,
+        interactive=args.interactive or args.terminal,
+        terminal=args.terminal,
+    )
     try:
         return run(engine, Workspace(args.worktree), log, only)
     except Exception as exc:
