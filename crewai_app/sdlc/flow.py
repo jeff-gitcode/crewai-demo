@@ -7,6 +7,7 @@ from pydantic import PrivateAttr
 
 from crewai_app.config import get_status
 from crewai_app.sdlc.crews import build_stage_crew, crew_inputs
+from crewai_app.sdlc.kanban import KANBAN_APPROVAL, move_card
 from crewai_app.sdlc.models import CampaignState, Stage, StageArtifact, StageResult
 from crewai_app.sdlc.policy import (
     blocked_artifact,
@@ -193,6 +194,8 @@ class SdlcFlow(Flow[CampaignState]):
         completed = list(dict.fromkeys([*state.completed_stages, stage.value]))
         state.completed_stages = completed
         sequence = kanban_sequence(stage, state, "completion")
+        if sequence:
+            _move_card(state, sequence[-1])
         result = StageResult(
             stage=stage,
             status="completed",
@@ -208,6 +211,34 @@ class SdlcFlow(Flow[CampaignState]):
         )
         save_checkpoint(state, result, checkpoint)
         return result
+
+
+def _move_card(state: CampaignState, status: str) -> None:
+    """Move the campaign card only when kanban_move is approved and board IDs are known."""
+    option_id = state.status_option_ids.get(status)
+    required = [
+        state.project_owner,
+        state.project_number,
+        state.project_id,
+        state.project_item_id,
+        state.status_field_id,
+        option_id,
+    ]
+    if not all(value is not None for value in required):
+        return
+    if KANBAN_APPROVAL not in state.approvals:
+        return
+    move_card(
+        owner=state.project_owner,
+        project_number=state.project_number,
+        project_id=state.project_id,
+        item_id=state.project_item_id,
+        field_id=state.status_field_id,
+        option_id=option_id,
+        status=status,
+        approvals=state.approvals,
+    )
+    state.kanban_status = status
 
 
 def run_full(state: CampaignState, **flow_kwargs: Any) -> StageResult:

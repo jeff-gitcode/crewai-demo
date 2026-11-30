@@ -317,6 +317,40 @@ def test_kanban_move_requires_approval_and_verifies_status():
     assert [command[2] for command in calls] == ["item-edit", "item-list"]
 
 
+def _board_state(**overrides):
+    values = {
+        "feature": "Notes API",
+        "project_owner": "jeff-gitcode",
+        "project_number": 2,
+        "project_id": "PVT_1",
+        "project_item_id": "ITEM_1",
+        "status_field_id": "FIELD_1",
+        "status_option_ids": {"Done": "OPT_DONE"},
+    }
+    values.update(overrides)
+    return CampaignState(**values)
+
+
+def test_completion_moves_card_only_with_approval_and_board_ids(monkeypatch):
+    from crewai_app.sdlc import flow as flow_module
+
+    calls = []
+    monkeypatch.setattr(flow_module, "move_card", lambda **kw: calls.append(kw))
+
+    approved = _board_state(approvals=["kanban_move"])
+    flow_module._move_card(approved, "Done")
+    assert calls[-1]["status"] == "Done"
+    assert calls[-1]["option_id"] == "OPT_DONE"
+    assert approved.kanban_status == "Done"
+
+    count = len(calls)
+    flow_module._move_card(_board_state(approvals=[]), "Done")
+    flow_module._move_card(
+        _board_state(approvals=["kanban_move"], status_option_ids={}), "Done"
+    )
+    assert len(calls) == count
+
+
 def test_full_mode_runs_in_order_and_stops_at_unapproved_gate(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     state = CampaignState(
