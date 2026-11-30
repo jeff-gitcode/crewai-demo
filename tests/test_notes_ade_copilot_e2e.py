@@ -72,7 +72,8 @@ def _prompt(gate_file: Path) -> str:
         "your turn and wait for my reply typed in this chat before continuing. Do not "
         "use the ask_user tool for gates. When the whole run is "
         f"finished, append 'STATUS done' (or 'STATUS failed') to {gate_file}. "
-        "Write the artifacts at exactly these paths, with no renaming: "
+        "Write every artifact at exactly these paths, with no renaming. Writing the "
+        "CI workflow file is required even though you will not push or run CI: "
         f"{', '.join(path for paths in DOC_FILES.values() for path in paths)}."
     )
 
