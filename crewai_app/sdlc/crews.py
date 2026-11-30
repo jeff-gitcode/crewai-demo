@@ -2,13 +2,17 @@ from crewai import BaseLLM, Crew, Process, Task
 
 from crewai_app.sdlc.agents import build_agent
 from crewai_app.sdlc.models import CampaignState, Stage, StageArtifact
+from crewai_app.sdlc.roles import roles_for_stage
+from crewai_app.sdlc.tools import build_implement_tools, build_repo_tools
+
+READ_TOOL_STAGES = {Stage.DISCOVER, Stage.SPECIFY, Stage.PLAN}
 
 STAGE_TASKS = {
     Stage.DISCOVER: "Inspect the repository and produce evidence for entry points, call chains, dependencies, affected files, tests, unknowns, and technical debt.",
     Stage.SPECIFY: "Produce current-state, target-state, and gap specifications with testable acceptance criteria and risks.",
     Stage.PLAN: "Produce an ordered implementation plan with files, tests, migration, rollback, prerequisites, and evidence commands.",
     Stage.BACKLOG: "Produce one authorized SDD ticket from the approved specification and plan. Do not create or mutate GitHub resources.",
-    Stage.IMPLEMENT: "Describe the test-first implementation changes for the approved plan. Do not claim file writes without external execution evidence.",
+    Stage.IMPLEMENT: "Implement the approved plan test-first with repo_write on the feature branch. Open a pull request only through create_pull_request. Report only writes the tool confirmed.",
     Stage.TEST: "Define and interpret unit, integration, lint, format, audit, container, and smoke checks from observed evidence.",
     Stage.CICD: "Describe the minimal CI/CD change and distinguish local verification from a pushed GitHub Actions run.",
     Stage.REVIEW: "Review the final revision for requirement coverage, security, architecture, tests, rollback, and deliver a Go, Conditional Go, or No-Go decision.",
@@ -18,11 +22,18 @@ STAGE_TASKS = {
 
 
 def build_stage_crew(stage: Stage, state: CampaignState, llm: BaseLLM | str) -> Crew:
-    agent = build_agent(stage.value, llm)
+    if stage in READ_TOOL_STAGES:
+        tools = build_repo_tools(state.repository)
+    elif stage is Stage.IMPLEMENT:
+        tools = build_implement_tools(state.repository, state.approvals)
+    else:
+        tools = []
+    agent = build_agent(stage.value, llm, tools)
     task = Task(
         name=f"{stage.value}-artifact",
         description=(
-            f"{STAGE_TASKS[stage]}\n\n"
+            f"{STAGE_TASKS[stage]}\n"
+            f"Roles covered: {', '.join(roles_for_stage(stage)) or 'none'}.\n\n"
             f"Feature: {{feature}}\nRepository: {{repository}}\n"
             f"Constraints: {{constraints}}\nCompletion criteria: {{criteria}}\n\n"
             "Never fabricate command results, approvals, commits, PRs, card states, "

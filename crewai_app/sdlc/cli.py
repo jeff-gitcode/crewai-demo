@@ -2,7 +2,7 @@ import argparse
 import json
 from pathlib import Path
 
-from crewai_app.sdlc.flow import SdlcFlow
+from crewai_app.sdlc.flow import SdlcFlow, run_full
 from crewai_app.sdlc.models import CampaignState, Stage
 
 
@@ -42,8 +42,10 @@ def main() -> None:
         if args.execution_mode is not None:
             state.execution_mode = args.execution_mode
         state.approvals = list(dict.fromkeys([*state.approvals, *args.approval]))
-    flow = SdlcFlow(initial_state=state, run_agent=args.run_agent)
-    result = flow.kickoff()
+    if state.execution_mode == "full":
+        result = run_full(state, run_agent=args.run_agent)
+    else:
+        result = SdlcFlow(initial_state=state, run_agent=args.run_agent).kickoff()
     print(json.dumps(result.model_dump(mode="json"), indent=2))
 
 

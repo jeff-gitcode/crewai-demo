@@ -54,14 +54,14 @@ AGENT_DEFINITIONS = {
 }
 
 
-def build_agent(stage: str, llm: BaseLLM | str) -> Agent:
+def build_agent(stage: str, llm: BaseLLM | str, tools: list | None = None) -> Agent:
     role, goal, backstory = AGENT_DEFINITIONS[stage]
     return Agent(
         role=role,
         goal=goal,
         backstory=backstory,
         llm=llm,
-        tools=[],
+        tools=tools or [],
         max_iter=12,
         allow_delegation=False,
         verbose=False,

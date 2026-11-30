@@ -7,6 +7,7 @@ from pydantic import PrivateAttr
 
 from crewai_app.config import get_status
 from crewai_app.sdlc.crews import build_stage_crew, crew_inputs
+from crewai_app.sdlc.kanban import KANBAN_APPROVAL, move_card
 from crewai_app.sdlc.models import CampaignState, Stage, StageArtifact, StageResult
 from crewai_app.sdlc.policy import (
     blocked_artifact,
@@ -33,10 +34,6 @@ class SdlcFlow(Flow[CampaignState]):
             raise ValueError("feature is required")
         if not self.state.repository:
             raise ValueError("repository is required")
-        if self.state.execution_mode == "full":
-            raise ValueError(
-                "Full mode is not implemented; request one approved stage at a time"
-            )
         return self.state
 
     @listen(load_campaign)
@@ -197,6 +194,8 @@ class SdlcFlow(Flow[CampaignState]):
         completed = list(dict.fromkeys([*state.completed_stages, stage.value]))
         state.completed_stages = completed
         sequence = kanban_sequence(stage, state, "completion")
+        if sequence:
+            _move_card(state, sequence[-1])
         result = StageResult(
             stage=stage,
             status="completed",
@@ -212,6 +211,48 @@ class SdlcFlow(Flow[CampaignState]):
         )
         save_checkpoint(state, result, checkpoint)
         return result
+
+
+def _move_card(state: CampaignState, status: str) -> None:
+    """Move the campaign card only when kanban_move is approved and board IDs are known."""
+    option_id = state.status_option_ids.get(status)
+    required = [
+        state.project_owner,
+        state.project_number,
+        state.project_id,
+        state.project_item_id,
+        state.status_field_id,
+        option_id,
+    ]
+    if not all(value is not None for value in required):
+        return
+    if KANBAN_APPROVAL not in state.approvals:
+        return
+    move_card(
+        owner=state.project_owner,
+        project_number=state.project_number,
+        project_id=state.project_id,
+        item_id=state.project_item_id,
+        field_id=state.status_field_id,
+        option_id=option_id,
+        status=status,
+        approvals=state.approvals,
+    )
+    state.kanban_status = status
+
+
+def run_full(state: CampaignState, **flow_kwargs: Any) -> StageResult:
+    """Run stages in order from the requested stage, stopping at the first
+    stage that is not completed (blocked by a gate or missing approval)."""
+    while True:
+        flow = SdlcFlow(initial_state=state, **flow_kwargs)
+        result = flow.kickoff()
+        if result.status != "completed":
+            return result
+        following = next_stage(result.stage)
+        if following is None:
+            return result
+        state = flow.state.model_copy(update={"requested_stage": following})
 
 
 def checkpoint_path(state: CampaignState) -> Path:

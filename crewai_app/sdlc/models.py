@@ -27,6 +27,9 @@ class CampaignState(BaseModel):
     project_owner: str | None = None
     project_number: int | None = None
     project_item_id: str | None = None
+    project_id: str | None = None
+    status_field_id: str | None = None
+    status_option_ids: dict[str, str] = Field(default_factory=dict)
     kanban_status: str | None = None
     campaign_path: str | None = None
     base_revision: str | None = None

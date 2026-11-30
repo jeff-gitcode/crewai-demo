@@ -79,3 +79,8 @@
 - Target the visible terminal. `.xterm` matches hidden instances, so use `.xterm:visible`.
 - Check ADE pairing before a live run. The saved browser profile lost its pairing, and a new single-use code was needed.
 - Clean up git worktrees in order. Remove the directory before `git worktree prune`, or stale registrations break `git worktree add`. Kill processes by numeric PID.
+- A browser test can pass alone and fail in the full CI run. An earlier test left an asyncio loop running on the main thread, so the sync Playwright API refused to start. Run sync Playwright code in a worker thread so the result does not depend on test order.
+- Squash-merged master history conflicts with the branch's own commits. Resolve by keeping both sides where the other side is empty, and take the superset version of files that exist on both sides.
+- Name every required artifact in an agent prompt. The Copilot run skipped the CI workflow file because it treated that file as part of the push step.
+- Check CI on the merge commit, not only on local runs. It caught the browser failure that local runs missed.
+- `gh pr create` can fail on git ownership checks in WSL. The GitHub API (`gh api`) works without the local git check.
