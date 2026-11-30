@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 from stub_llm import StubLLM
 
-from crewai_app.sdlc.crews import build_stage_crew
+from crewai_app.sdlc.crews import build_stage_crew, crew_inputs
 from crewai_app.sdlc.flow import SdlcFlow, run_full
 from crewai_app.sdlc.kanban import move_card
 from crewai_app.sdlc.models import CampaignState, Stage
@@ -402,3 +402,14 @@ def test_offline_sdlc_run_uses_repo_tools_and_stops_at_gate(monkeypatch, tmp_pat
     payload = json.loads(Path(result.checkpoint).read_text())
     assert payload["campaign"]["completed_stages"] == ["discover", "specify"]
     assert payload["result"]["artifact"]["decision"] == "blocked"
+
+
+def test_crew_inputs_carry_approvals_and_prior_evidence():
+    state = CampaignState(
+        feature="Notes API",
+        approvals=["specification", "backlog"],
+        evidence={"plan": ["approved plan: title + content"]},
+    )
+    inputs = crew_inputs(state)
+    assert inputs["approvals"] == "specification, backlog"
+    assert "approved plan: title + content" in inputs["prior_evidence"]

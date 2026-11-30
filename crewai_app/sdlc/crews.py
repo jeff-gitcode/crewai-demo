@@ -1,3 +1,5 @@
+import json
+
 from crewai import BaseLLM, Crew, Process, Task
 
 from crewai_app.sdlc.agents import build_agent
@@ -35,7 +37,10 @@ def build_stage_crew(stage: Stage, state: CampaignState, llm: BaseLLM | str) -> 
             f"{STAGE_TASKS[stage]}\n"
             f"Roles covered: {', '.join(roles_for_stage(stage)) or 'none'}.\n\n"
             f"Feature: {{feature}}\nRepository: {{repository}}\n"
-            f"Constraints: {{constraints}}\nCompletion criteria: {{criteria}}\n\n"
+            f"Constraints: {{constraints}}\nCompletion criteria: {{criteria}}\n"
+            "Approvals granted: {approvals}\n"
+            "Prior stage evidence (approved inputs and verified results):\n"
+            "{prior_evidence}\n\n"
             "Never fabricate command results, approvals, commits, PRs, card states, "
             "credentials, or deployment evidence. Keep the output scoped to this stage."
         ),
@@ -66,4 +71,6 @@ def crew_inputs(state: CampaignState) -> dict[str, str]:
         "repository": state.repository,
         "constraints": "; ".join(state.constraints),
         "criteria": "; ".join(state.completion_criteria),
+        "approvals": ", ".join(state.approvals) or "none",
+        "prior_evidence": json.dumps(state.evidence, indent=2) or "none",
     }
