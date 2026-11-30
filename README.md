@@ -324,8 +324,12 @@ Prerequisites: Orca ADE running, its web UI paired in the Playwright profile
 NOTES_LIVE=1 uv run --locked pytest -q -s tests/test_notes_ade_copilot_e2e.py
 ```
 
-The run takes roughly 10 to 20 minutes and records video and a trace. The
-other live tests (`tests/test_notes_ade_live_e2e.py`,
+The run takes roughly 10 to 20 minutes and records video and a trace. A
+recording of a completed run (1 frame per second):
+
+![Copilot CLI running the Notes API SDLC in Orca ADE](docs/ade-copilot-run.gif)
+
+The other live tests (`tests/test_notes_ade_live_e2e.py`,
 `tests/test_notes_chat_live_e2e.py`) are gated by the same `NOTES_LIVE=1`.
 
 The Notes API itself is produced by this run in a detached worktree. It is
