@@ -304,6 +304,34 @@ names, and documents both the live stage replay
 (`scripts/playwright_notes_runbook.py`) and the transcript chat replay commands
 with `docs/sdlc/notes-api-replay-stages.json`.
 
+### Notes API SDLC through the ADE terminal
+
+The Add Notes API SDLC is driven live, not replayed. `scripts/notes_sdlc_agent.py`
+runs the stages from the chat runbook with a real model (default
+`claude-haiku-5-5` on OpenCode Go; `ollama` and `copilot` engines are also
+available). Its gates are answered from a terminal.
+
+`tests/test_notes_ade_copilot_e2e.py` runs the full SDLC through the GitHub
+Copilot CLI inside Orca ADE. Playwright types into the ADE terminal, answers
+the five gates (Specification, Plan, Backlog, Implementation review,
+Deployment), and answers the final decision with `NOTES_FINAL_REPLY` (default
+`Accept POC`). It asserts on the gate log, the runbook artifacts, and pytest.
+
+Prerequisites: Orca ADE running, its web UI paired in the Playwright profile
+`ADE_PROFILE` (default `/tmp/ade/profile`), and the Copilot CLI on `PATH`.
+
+```sh
+NOTES_LIVE=1 uv run --locked pytest -q -s tests/test_notes_ade_copilot_e2e.py
+```
+
+The run takes roughly 10 to 20 minutes and records video and a trace. The
+other live tests (`tests/test_notes_ade_live_e2e.py`,
+`tests/test_notes_chat_live_e2e.py`) are gated by the same `NOTES_LIVE=1`.
+
+The Notes API itself is produced by this run in a detached worktree. It is
+not yet merged into `app/`, so the API table above lists only the committed
+Todo routes.
+
 ### TesterArmy E2E
 
 TesterArmy is installed as a project-local dev dependency and provides the
@@ -382,7 +410,9 @@ docker run --rm \
 | Path | Purpose |
 |---|---|
 | `app/` | FastAPI app, models, and in-memory store |
-| `tests/` | API, store, and Kanban automation tests |
+| `tests/` | API, store, Kanban automation, runbook, and live Notes SDLC tests |
+| `scripts/` | Notes SDLC runner, chat replay tools, and Playwright runbook drivers |
+| `docs/sdlc/` | Add Notes API runbooks, replay stage manifests, and checkpoints |
 | `automation/` | GitHub Project polling, dispatch, review, and policy code |
 | `crewai_app/` | Credential-safe CrewAI installation/configuration checks |
 | `.github/workflows/` | Application CI and SDLC Kanban automation |
