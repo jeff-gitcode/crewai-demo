@@ -19,6 +19,8 @@ htmlcov/
 .checkpoints/
 test-results/
 playwright-report/
+.e2e/
+.playwright-mcp/
 
 # Node.js
 node_modules/
@@ -63,3 +65,5 @@ Orca*.AppImage
 *.swo
 .DS_Store
 Thumbs.db
+
+.campaign/

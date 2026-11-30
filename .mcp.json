@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "testerarmy": {
+      "type": "http",
+      "url": "https://tester.army/mcp"
+    },
+    "playwright": {
+      "type": "local",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@0.0.78",
+        "--browser",
+        "chromium"
+      ]
+    }
+  }
+}

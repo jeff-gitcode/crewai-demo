@@ -1,0 +1,77 @@
+[
+  {
+    "match": "notes-api-sdlc",
+    "stage": "Stage 0 · Setup",
+    "detail": "I started from a verified base: a detached worktree at the recorded origin/master revision, with the active checkout preserved. This campaign may create one approved issue and Project item, and never deploys, publishes an image, or writes a credential."
+  },
+  {
+    "match": "notes-api-discovery\\.md",
+    "stage": "Stage 1 · Discover",
+    "detail": "I wrote docs/discovery/notes-api-discovery.md from the isolated worktree only: entry point app/main.py, models in app/models.py, storage in app/store.py, the API and store tests, plus the Python, FastAPI, Pydantic, uv, CI, and Docker constraints and the in-memory one-worker limitation. Baseline checks were recorded before any change."
+  },
+  {
+    "match": "notes-api-target-state\\.md",
+    "stage": "Stage 2 · Specify",
+    "detail": "I wrote the current state, target state, and gap analysis for a Notes resource: id, title, content, POST returning 201, GET list and read, PATCH, DELETE returning 204, 404 for a missing record, 422 for invalid input, process-local persistence, and authentication and deployment explicitly out of scope. The specification gate was requested and recorded before planning."
+  },
+  {
+    "match": "notes-api-implementation-plan\\.md",
+    "stage": "Stage 3 · Plan",
+    "detail": "I wrote docs/plans/notes-api-implementation-plan.md: changed model, store, route, test, README, and container naming; focused and full verification; dependency audit and Docker build; an actual-port smoke test; and rollback by discarding the detached worktree. The plan approval gate was recorded before any code changed."
+  },
+  {
+    "match": "issues/7",
+    "stage": "Stage 4 · Backlog",
+    "detail": "I recorded the backlog disposition in the checkpoint. A ticket is created only with explicit authorization, in which case I capture the exact issue URL and Project item ID at creation time; otherwise the checkpoint says the backlog stage was deferred, with the reason and the condition to revisit, so a skipped ticket can never be mistaken for a created one."
+  },
+  {
+    "match": "Backlog → Ready",
+    "stage": "Stage 5 · Ready",
+    "detail": "Before mutating the card I re-read the item, confirmed it was at Backlog, and confirmed the plan approval and a single execution owner. Only then did Ready become the verified status, so no second agent can start parallel work."
+  },
+  {
+    "match": "NoteCreate",
+    "stage": "Stage 6 · Implement",
+    "detail": "I implemented test-first in the isolated worktree: Note, NoteCreate, and NoteUpdate in app/models.py, NoteStore in app/store.py, the /notes routes and Notes app title in app/main.py, and the matching API and store tests. The active checkout was never edited and the detached worktree was never pushed."
+  },
+  {
+    "match": "pytest",
+    "stage": "Stage 7 · Test",
+    "detail": "I ran the verification set: the full pytest suite including the positive-ID 422 behavior, the local browser smoke test, Ruff lint and format, the dependency audit, and the Docker build. TesterArmy cloud runs stay deferred for the recorded one-month window, so cloud coverage is a recorded deferral rather than a pass."
+  },
+  {
+    "match": "uvicorn app\\.main:app",
+    "stage": "Stage 8 · Live smoke",
+    "detail": "I started uvicorn on an available port that no unrelated service held, verified health, then exercised create, list, update, delete, 422 for ID 0, and 404 after deletion on the actual URL. I stopped only the campaign process and confirmed the port no longer responded, and I reported the URL I verified rather than the port I originally hoped for."
+  },
+  {
+    "match": "\"status\":\"In review\"",
+    "stage": "Stage 9 · In review",
+    "detail": "Only after every check and smoke step passed did the card reach In review, and I re-read it to verify that status. A failing implementation or test would have kept it In progress instead."
+  },
+  {
+    "match": "notes-api-review\\.md",
+    "stage": "Stage 10 · Review",
+    "detail": "I reviewed spec and acceptance coverage, security and public API behavior, validation and error responses, logging and secret exposure, dependency and container risk, test completeness, and the residual POC limitations. The verdict applies to the same revision that was tested, not to an earlier one."
+  },
+  {
+    "match": "\"status\":\"Done\"",
+    "stage": "Stage 11 · Done",
+    "detail": "The card moved to Done only after a same-revision Go with no unresolved conditions, and I verified the new status. Done is review evidence only: it is not deployment and it is not user acceptance."
+  },
+  {
+    "index": "end",
+    "stage": "Deployment decision · deferred",
+    "detail": "Deployment decision: deferred — this campaign is a local POC with no approved target environment; revisit when a deployment target or host is approved. No image was published and no infrastructure was applied."
+  },
+  {
+    "index": "end",
+    "stage": "Acceptance",
+    "detail": "I reconciled the checkpoint, review report, issue and Project status, and smoke plus cleanup evidence, then requested explicit user acceptance. Until that acceptance is recorded the campaign stays incomplete, because green tests and a Go review are not user acceptance."
+  },
+  {
+    "index": "end",
+    "stage": "Closeout",
+    "detail": "Completion checklist: base revision and active-checkout state recorded, single issue and item verified, Backlog to Done transitions verified, tests, browser, Ruff, audit, Docker, and live smoke passing, smoke process stopped, same-revision Go, cloud runs deferred, and no deployment or credential mutation. Rollback for the whole campaign is disposal of the isolated worktree."
+  }
+]

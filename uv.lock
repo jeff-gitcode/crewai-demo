@@ -1774,6 +1774,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "httpx" },
+    { name = "markdown-it-py" },
     { name = "playwright" },
     { name = "pytest" },
     { name = "pytest-playwright" },
@@ -1790,6 +1791,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "httpx", specifier = ">=0.28,<1" },
+    { name = "markdown-it-py", specifier = ">=3,<5" },
     { name = "playwright", specifier = ">=1.50,<2" },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-playwright", specifier = ">=0.7,<1" },

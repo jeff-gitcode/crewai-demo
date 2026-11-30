@@ -172,6 +172,21 @@ Set status to `Backlog` by default.
 
 **Gate:** stop after backlog creation and report the issue or draft item URL.
 
+Backlog is a lifecycle stage, not an optional extra. When creation is not
+approved, record the outcome before leaving the stage and never continue with an
+unrecorded skip:
+
+- Write `Backlog decision: deferred — <reason>` plus the re-entry condition to
+  the checkpoint, and repeat it under `Remaining Decisions` in the stage report.
+- Keep `Ticket`, `GitHub Project owner, number, item ID, and URL`, and
+  `Verified Kanban status` explicit about what does not exist, so a later resume
+  cannot mistake a skipped ticket for a created one.
+- Do not claim the backlog stage completed, and do not create an issue, project
+  item, or label to close the gap without explicit approval.
+
+When the item exists, record its issue URL and project item ID in the checkpoint
+at the moment of creation; a later Kanban transition depends on those values.
+
 ### 5. Implement
 
 Invoke `jeff-feature-implementation-skill`.
@@ -272,11 +287,22 @@ Only when explicitly approved:
 
 Use `jeff-release-observability-skill` after deployment for smoke tests and release evidence.
 
+Every run leaves the deployment stages with a recorded disposition, whether or
+not they were executed:
+
+- `Deployment decision: deployed — <image/target/digest, URL, smoke evidence>`
+- `Deployment decision: prepared, not applied — <artifacts, pending approval>`
+- `Deployment decision: deferred — <reason>; revisit when <condition>`
+
+Record it in the checkpoint and under `Remaining Decisions`. A run whose
+deployment disposition is unrecorded is not complete, and "not in scope" is only
+valid once written down with the reason that made it out of scope.
+
 ## Local POC completion
 
 When the approved scope is a local proof of concept with no deployment, treat deployment preparation and deployment as out of scope, not as unfinished required stages. After the selected stages and review, verify the agreed acceptance criteria with local tests and an appropriate smoke test; include CI and merge evidence only when those were selected or required. Report warnings, data-loss or security limitations, and any unverified criteria.
 
-Ask Jeff to accept the POC; record explicit acceptance in the checkpoint before reporting the POC complete. A passing review, green CI, or merged pull request alone is not user acceptance. If a criterion fails or acceptance is withheld, record the blocker and do not claim completion. A later deployment requires a separate target and explicit approval.
+Ask Jeff to accept the POC; record explicit acceptance in the checkpoint before reporting the POC complete. A passing review, green CI, or merged pull request alone is not user acceptance. If a criterion fails or acceptance is withheld, record the blocker and do not claim completion. A later deployment requires a separate target and explicit approval. Write `Deployment decision: deferred — local POC only; revisit when <target environment or host is approved>` so the skipped stages stay visible instead of disappearing from the record.
 
 When a local service is requested:
 
@@ -341,9 +367,11 @@ Completed stages:
 Approved stages:
 Completion criteria and user acceptance:
 Artifacts:
+Backlog decision:
 Ticket:
 GitHub Project owner, number, item ID, and URL:
 Verified Kanban status:
+Deployment decision:
 Approved plan revision:
 Issue URL and item enrollment label:
 PR number, base revision, head revision, draft state:
@@ -402,6 +430,7 @@ For `inspect` or `explain`, use the same headings only when they help. Lead with
 - Stop when verification fails.
 - Stop when an expected Kanban transition cannot be verified; preserve the completed work and record the pending transition.
 - Do not mark a stage complete if its artifact or validation is missing.
+- Do not leave the backlog or deployment disposition unrecorded; a skipped stage without a written reason and re-entry condition is an unfinished run.
 - Report exact commands and unresolved issues.
 - Resume only after reconciling the checkpoint with verified current state and resolving the blocker.
 

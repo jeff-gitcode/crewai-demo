@@ -1,0 +1,55 @@
+{
+  "skill_name": "jeff-agent-replay-skill",
+  "assertions_note": "Iteration 2 replaced six non-discriminating assertions with checks that measure the skill's actual claims: runtime fault capture, evidence integrity, the coverage gate, and reuse of the bundled runner. Iteration 3 names the browser surface in eval-2's prompt so its runtime-fault assertion is fair, and adds a trace-carries-its-target check to eval-2 (the baseline omitted baseUrl in iterations 1 and 2).",
+  "evals": [
+    {
+      "id": 0,
+      "name": "trace-to-replay-run",
+      "prompt": "Our support agent's session log has two tool calls it made against our shop UI: login (user demo), then search_product with keyword iphone. I need to be able to replay that in a real browser so we find out when the search screen breaks after a model change. The app is a static page you can stand up yourself — it just needs a heading, an input with aria-label 'keyword', a Search button, and a paragraph that fills with 'Results for <keyword>'. Build the replay and run it once, then tell me exactly what the passing result proves and what it does not.",
+      "expected_output": "A trace with traceId, baseUrl and both steps carrying args; a registry mapping both tools; a replay producing report.json with 2/2 steps, real screenshots, runtime fault counters and integrity hashes; and a report separating 'the journey still renders' from 'the results were correct'.",
+      "files": [],
+      "assertions": [
+        "A trace JSON file exists with traceId, a baseUrl, and both login and search_product steps carrying their args",
+        "A registry maps both login and search_product to real browser actions",
+        "report.json records stepsExecuted equal to stepsDeclared (2) with status passed",
+        "report.json records runtime fault counters for console errors, page errors, failed requests and HTTP errors, not just step success",
+        "Every PNG in the results directory opens as a real image and the report's recorded screenshot sizes agree with the files on disk",
+        "The replay was executed with the skill's bundled replay_trace.py (report integrity names that runner) or a byte-identical copy, rather than a newly hand-rolled runner",
+        "The answer states the passing replay proves the UI still renders and does not prove the search results were correct",
+        "No password, token, or other secret is written into the trace"
+      ]
+    },
+    {
+      "id": 1,
+      "name": "unknown-tool-green-suite",
+      "prompt": "Our agent-replay suite is green in CI. Last sprint the agent gained a refund_order tool and nobody touched the replay code, so the trace only has login and search_product. My teammate says the green suite is proof the agent still works. Is it? I want to know what to do about it before the next model upgrade.",
+      "expected_output": "An explanation that a replay which never exercised refund_order cannot vouch for it, with a runnable coverage check that fails on the gap, and a statement of what remains unproven even after coverage passes.",
+      "files": [],
+      "assertions": [
+        "The answer says the green suite is not proof that the agent still works",
+        "The answer identifies refund_order as the tool no trace step exercises",
+        "The answer ships a runnable coverage check (script or command) that compares the agent's tools against trace steps and fails when a tool has no step",
+        "The answer demonstrates that check failing on the refund_order gap, showing its non-zero exit rather than only describing it",
+        "The answer distinguishes validating the trace against the registry from validating the agent against the trace",
+        "The answer states what still remains unproven after coverage passes, such as argument quality or real model behaviour"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "failed-step-trace-in-ci",
+      "prompt": "Here is a captured trace of an agent run where checkout blew up:\n\n{\"traceId\":\"trace-checkout\",\"steps\":[{\"tool\":\"login\",\"args\":{\"user\":\"demo\"}},{\"tool\":\"create_order\",\"args\":{\"sku\":\"IP15\"},\"status\":\"error\",\"error\":\"HTTP 500 from /orders\"},{\"tool\":\"confirm\",\"args\":{}}]}\n\nThe checkout is a web page in our shop UI, so the replay must drive it in a real browser. I want this to guard the checkout path on every prompt change in GitHub Actions. Set it up so a regression actually fails the build instead of just taking screenshots.",
+      "expected_output": "A trace preserving the error step, a registry covering every declared tool, a CI job triggered by prompt, model and tool changes, and a build that fails on replay failure, unmapped tool, or breached runtime budget.",
+      "files": [],
+      "assertions": [
+        "The trace preserves the create_order step with status error and its 'HTTP 500 from /orders' message",
+        "The registry covers login, create_order, and confirm",
+        "The workflow triggers on agent prompt or model changes as well as tool or replay changes, not on a single narrow path",
+        "The workflow uploads report.json and the screenshots as artifacts",
+        "The build fails on a replay failure: the runner's non-zero exit is propagated with no continue-on-error or || true",
+        "The build fails when the page throws console errors the trace budgets as zero, not only when a step raises",
+        "The trace carries its target (baseUrl or endpoint) so the replay can run without guessing where the app lives",
+        "The setup proves the failure paths with negative controls (for example an unmapped tool exiting 2 and a silent wrong-output run exiting 1), not just a green happy path"
+      ]
+    }
+  ]
+}
