@@ -33,10 +33,6 @@ class SdlcFlow(Flow[CampaignState]):
             raise ValueError("feature is required")
         if not self.state.repository:
             raise ValueError("repository is required")
-        if self.state.execution_mode == "full":
-            raise ValueError(
-                "Full mode is not implemented; request one approved stage at a time"
-            )
         return self.state
 
     @listen(load_campaign)
@@ -212,6 +208,20 @@ class SdlcFlow(Flow[CampaignState]):
         )
         save_checkpoint(state, result, checkpoint)
         return result
+
+
+def run_full(state: CampaignState, **flow_kwargs: Any) -> StageResult:
+    """Run stages in order from the requested stage, stopping at the first
+    stage that is not completed (blocked by a gate or missing approval)."""
+    while True:
+        flow = SdlcFlow(initial_state=state, **flow_kwargs)
+        result = flow.kickoff()
+        if result.status != "completed":
+            return result
+        following = next_stage(result.stage)
+        if following is None:
+            return result
+        state = flow.state.model_copy(update={"requested_stage": following})
 
 
 def checkpoint_path(state: CampaignState) -> Path:

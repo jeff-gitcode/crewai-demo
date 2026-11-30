@@ -1,10 +1,17 @@
 import json
+import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
+import pytest
 from stub_llm import StubLLM
 
-from crewai_app.sdlc.flow import SdlcFlow
+from crewai_app.sdlc.crews import build_stage_crew
+from crewai_app.sdlc.flow import SdlcFlow, run_full
+from crewai_app.sdlc.kanban import move_card
 from crewai_app.sdlc.models import CampaignState, Stage
+from crewai_app.sdlc.roles import roles_for_stage
+from crewai_app.sdlc.tools import build_implement_tools, build_repo_tools
 
 
 def artifact(decision="continue"):
@@ -226,17 +233,138 @@ def test_review_requires_revision_text_in_evidence(monkeypatch, tmp_path):
     )
 
 
-def test_full_mode_is_rejected_for_direct_flow_call(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
-    flow = SdlcFlow(
-        initial_state=CampaignState(
-            feature="Notes API",
-            execution_mode="full",
-        )
+def test_read_tools_stay_inside_repository(tmp_path):
+    (tmp_path / "notes.txt").write_text("notes api\nsecond line\n", encoding="utf-8")
+    _, read, search = build_repo_tools(str(tmp_path))
+    assert read._run(path="notes.txt") == "notes api\nsecond line\n"
+    assert read._run(path="../outside.txt").startswith("error:")
+    assert search._run(text="second") == "notes.txt:2: second line"
+
+
+def test_only_read_stages_receive_repo_tools(tmp_path):
+    state = CampaignState(feature="Notes API", repository=str(tmp_path))
+    discover = build_stage_crew(Stage.DISCOVER, state, StubLLM(responses=[]))
+    implement = build_stage_crew(Stage.IMPLEMENT, state, StubLLM(responses=[]))
+    test = build_stage_crew(Stage.TEST, state, StubLLM(responses=[]))
+    assert len(discover.agents[0].tools) == 3
+    assert [tool.name for tool in implement.agents[0].tools] == [
+        "repo_write",
+        "create_pull_request",
+    ]
+    assert test.agents[0].tools == []
+
+
+def test_plan_roles_map_onto_existing_stages(tmp_path):
+    state = CampaignState(feature="Notes API", repository=str(tmp_path))
+    crew = build_stage_crew(Stage.SPECIFY, state, StubLLM(responses=[]))
+    assert roles_for_stage(Stage.SPECIFY) == ["Product Owner", "Business Analyst"]
+    assert (
+        "Roles covered: Product Owner, Business Analyst." in crew.tasks[0].description
     )
-    try:
-        flow.kickoff()
-    except ValueError as exc:
-        assert "Full mode is not implemented" in str(exc)
-    else:
-        raise AssertionError("full mode should be rejected")
+    assert roles_for_stage(Stage.CICD) == []
+
+
+def _git_repo(path, branch):
+    subprocess.run(["git", "init", "-q", "-b", branch, str(path)], check=True)
+
+
+def test_repo_write_only_on_feature_branch(tmp_path):
+    write = build_implement_tools(str(tmp_path), [])[0]
+    assert write._run(path="a.txt", content="x").startswith("error:")
+    _git_repo(tmp_path, "master")
+    assert "refused" in write._run(path="a.txt", content="x")
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "switch", "-q", "-c", "feat/notes"], check=True
+    )
+    assert write._run(path="notes/a.txt", content="x") == "wrote notes/a.txt"
+    assert (tmp_path / "notes" / "a.txt").read_text() == "x"
+    assert write._run(path="../escape.txt", content="x").startswith("error:")
+
+
+def test_pull_request_requires_approval(tmp_path):
+    pr = build_implement_tools(str(tmp_path), [])[1]
+    assert (
+        pr._run(title="t", body="b")
+        == "error: pull_request approval was not given for this run"
+    )
+
+
+def test_kanban_move_requires_approval_and_verifies_status():
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        if command[2] == "item-edit":
+            return SimpleNamespace(stdout="", stderr="")
+        return SimpleNamespace(
+            stdout=json.dumps({"items": [{"id": "PVTI_1", "status": "In review"}]})
+        )
+
+    move = {
+        "owner": "jeff-gitcode",
+        "project_number": 2,
+        "project_id": "PVT_1",
+        "item_id": "PVTI_1",
+        "field_id": "PVTSSF_1",
+        "option_id": "opt-review",
+        "status": "In review",
+        "run": fake_run,
+    }
+    with pytest.raises(PermissionError):
+        move_card(approvals=[], **move)
+    assert calls == []
+    assert move_card(approvals=["kanban_move"], **move) == "In review"
+    assert [command[2] for command in calls] == ["item-edit", "item-list"]
+
+
+def test_full_mode_runs_in_order_and_stops_at_unapproved_gate(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    state = CampaignState(
+        feature="Notes API",
+        repository=str(tmp_path),
+        requested_stage=Stage.DISCOVER,
+        execution_mode="full",
+        evidence={
+            "discover": ["entry points inspected"],
+            "specify": ["specification drafted"],
+        },
+    )
+    result = run_full(state, llm=StubLLM(responses=[artifact(), artifact()]))
+    assert result.stage is Stage.PLAN
+    assert result.status == "blocked"
+    assert "requires explicit approval: specification" in result.artifact.stop_reason
+    payload = json.loads(Path(result.checkpoint).read_text())
+    assert payload["campaign"]["completed_stages"] == ["discover", "specify"]
+
+
+def test_offline_sdlc_run_uses_repo_tools_and_stops_at_gate(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "app.py").write_text("def create_note(text):\n    return text\n")
+    llm = StubLLM(
+        responses=[
+            'Thought: find the note creator.\nAction: repo_search\nAction Input: {"text": "create_note"}',
+            artifact(),
+            artifact(),
+        ]
+    )
+    state = CampaignState(
+        feature="Notes API",
+        repository=str(tmp_path),
+        requested_stage=Stage.DISCOVER,
+        execution_mode="full",
+        evidence={
+            "discover": ["create_note located in app.py"],
+            "specify": ["specification drafted"],
+        },
+    )
+    result = run_full(state, llm=llm)
+
+    assert result.stage is Stage.PLAN
+    assert result.status == "blocked"
+    discover_prompt = str(llm.calls[0]["messages"])
+    assert "Notes API" in discover_prompt
+    assert "Roles covered: Architect." in discover_prompt
+    assert any("create_note" in str(call["messages"]) for call in llm.calls[1:])
+    payload = json.loads(Path(result.checkpoint).read_text())
+    assert payload["campaign"]["completed_stages"] == ["discover", "specify"]
+    assert payload["result"]["artifact"]["decision"] == "blocked"
