@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request, Response
 
 from app.models import Todo, TodoCreate, TodoUpdate
+from app.notes import NoteStore, build_notes_router
 from app.store import TodoStore
 
 logger = logging.getLogger("todo_api")
@@ -32,6 +33,7 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(title="Todo API", lifespan=lifespan)
     store = TodoStore()
+    app.include_router(build_notes_router(NoteStore()))
 
     @app.middleware("http")
     async def log_request(request: Request, call_next):

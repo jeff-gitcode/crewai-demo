@@ -7,6 +7,7 @@ from pydantic import PrivateAttr
 
 from crewai_app.config import get_status
 from crewai_app.sdlc.crews import build_stage_crew, crew_inputs
+from crewai_app.sdlc.deploy import MOCK_ENVIRONMENT, mock_deploy_artifact
 from crewai_app.sdlc.kanban import KANBAN_APPROVAL, move_card
 from crewai_app.sdlc.models import CampaignState, Stage, StageArtifact, StageResult
 from crewai_app.sdlc.policy import (
@@ -54,6 +55,21 @@ class SdlcFlow(Flow[CampaignState]):
             return result
 
         entry_sequence = kanban_sequence(stage, state, "entry")
+        if stage is Stage.DEPLOY and state.target_environment == MOCK_ENVIRONMENT:
+            state.completed_stages = list(
+                dict.fromkeys([*state.completed_stages, stage.value])
+            )
+            result = StageResult(
+                stage=stage,
+                status="completed",
+                artifact=mock_deploy_artifact(state),
+                checkpoint=str(checkpoint),
+                kanban_target=None,
+                kanban_sequence=[],
+                revision_bound=state.final_revision is not None,
+            )
+            save_checkpoint(state, result, checkpoint)
+            return result
         if not self._run_agent:
             preparation_sequence = ["Ready"] if stage is Stage.IMPLEMENT else []
             artifact = StageArtifact(
