@@ -402,3 +402,28 @@ def test_offline_sdlc_run_uses_repo_tools_and_stops_at_gate(monkeypatch, tmp_pat
     payload = json.loads(Path(result.checkpoint).read_text())
     assert payload["campaign"]["completed_stages"] == ["discover", "specify"]
     assert payload["result"]["artifact"]["decision"] == "blocked"
+
+
+def test_mock_deploy_completes_without_llm_and_real_target_still_gated(
+    monkeypatch, tmp_path
+):
+    monkeypatch.chdir(tmp_path)
+    base = {
+        "feature": "Notes API",
+        "requested_stage": Stage.DEPLOY,
+        "execution_mode": "step-by-step",
+        "approvals": ["deployment"],
+        "completed_stages": ["prepare_deployment"],
+        "review_decision": "Go",
+        "current_revision": "37c4ee8",
+        "final_revision": "37c4ee8",
+    }
+    mock_state = CampaignState(**base, target_environment="mock")
+    result = SdlcFlow(initial_state=mock_state).kickoff()
+    assert result.status == "completed"
+    assert result.artifact.decision == "go"
+    assert any("environment=mock" in item for item in result.artifact.evidence)
+
+    real_state = CampaignState(**base, target_environment="production")
+    blocked = SdlcFlow(initial_state=real_state).kickoff()
+    assert blocked.status != "completed"
