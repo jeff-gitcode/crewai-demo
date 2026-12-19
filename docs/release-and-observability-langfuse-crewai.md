@@ -97,5 +97,5 @@ Nothing outside Langfuse tracing needs to change, and no data migration is invol
    ```
    Tracing then fails quietly: a flush error is logged by exception type and does not alter the workflow.
 2. To remove only the Langfuse changes, revert the tracing commits (`645a367`, `fd33c89`, `d710b74`, `9108d66`) and these two documents, and delete the `LANGFUSE_*` entries from `crewai_sdlc_poc\.env`.
-3. To invalidate the local keys, remove the `LANGFUSE_INIT_PROJECT_*` key entries from `D:\dev\langfuse\.env` and recreate the web and worker services.
+3. To invalidate the local keys, delete or rotate the API key pair in the Langfuse UI under Project Settings → API Keys. Then remove or replace the matching `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` entries in `D:\dev\crewai-demo\.env` and `crewai_sdlc_poc\.env`, and remove or replace the matching `LANGFUSE_INIT_PROJECT_PUBLIC_KEY` and `LANGFUSE_INIT_PROJECT_SECRET_KEY` entries in `D:\dev\langfuse\.env`.
 4. Re-run `python -m pytest -q --basetemp=.pytest-tmp` from `crewai_sdlc_poc` to confirm the remaining workflow tests pass.

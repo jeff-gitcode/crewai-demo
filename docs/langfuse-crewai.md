@@ -79,7 +79,7 @@ The smoke run loads the local `.env` (process variables win), then reports one s
 4. `langfuse flush`: the explicit flush succeeds.
 5. `langfuse trace`: the root observation named `crewai-sdlc-run` for this workflow is queryable, and the project name is reported.
 
-Optional flags: `--workflow-id` and `--env-file`. The output never contains credentials, key values, or exception messages.
+Optional flags: `--workflow-id` and `--env-file`. The output never contains credentials or key values. Missing configuration failures name the missing environment variable only.
 
 ## Verify
 
@@ -104,6 +104,8 @@ Optional flags: `--workflow-id` and `--env-file`. The output never contains cred
 7. For an LLM-backed run, additionally confirm agent, task, and LLM observations appear under the trace. The provider-free smoke trace contains only the root span.
 
 The Langfuse integration uses OpenTelemetry spans, so call `flush_langfuse(client)` (or use `trace_cli_kickoff`) in scripts and tests before process exit; short-lived processes can otherwise exit before spans are exported.
+
+The trace boundary is currently exercised by the provider-free smoke module. A real `CrewAI Flow` or CLI runner must call `trace_cli_kickoff` around its kickoff to produce an instrumented application trace.
 
 This local Langfuse is a v4 `events_only` deployment where `/api/public/traces` returns 404. The smoke check therefore confirms the trace through the root observation (`observations.get_many`) instead of the legacy trace endpoints.
 
