@@ -82,7 +82,7 @@ def _missing_docker_tool(docker_image: str, argv: Sequence[str]) -> str | None:
             module = str(argv[2])
             if module == "compileall":
                 return None
-            tool = "ruff" if module == "ruff" else "pytest"
+            tool = module
         else:
             module = "pytest"
             tool = "pytest"
@@ -113,9 +113,13 @@ def _missing_docker_tool(docker_image: str, argv: Sequence[str]) -> str | None:
             timeout=5,
             check=False,
         )
-        return None if completed.returncode == 0 else tool
+        if completed.returncode == 0:
+            return None
+        # 1 means the explicit executable/module check failed. Docker's own
+        # startup and entrypoint failures use other status codes (125-127).
+        return tool if completed.returncode == 1 else None
     except (OSError, subprocess.TimeoutExpired):
-        return tool
+        return None
 
 
 def run_in_sandbox(

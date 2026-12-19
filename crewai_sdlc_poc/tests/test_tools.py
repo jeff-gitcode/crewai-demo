@@ -1,3 +1,4 @@
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -12,7 +13,7 @@ from crewai_sdlc_poc.storage import load_state
 from crewai_sdlc_poc.tools.approval_tools import apply_approval
 from crewai_sdlc_poc.tools.command_tools import run_allowlisted_command
 from crewai_sdlc_poc.tools.file_tools import read_text, write_text
-from crewai_sdlc_poc.tools.sandbox_tools import run_in_sandbox
+from crewai_sdlc_poc.tools.sandbox_tools import _missing_docker_tool, run_in_sandbox
 
 
 def test_path_traversal_rejection(tmp_path):
@@ -159,6 +160,75 @@ def test_docker_sandbox_reports_missing_tool(monkeypatch, tmp_path, argv, missin
     assert result.exit_code == 127
     assert missing_tool in result.stderr
     assert "missing required tool" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("argv", "missing_tool"),
+    [
+        (["git", "status"], "git"),
+        (["ruff", "check", "."], "ruff"),
+        (["uvicorn", "app:app"], "uvicorn"),
+        (["pytest", "-q"], "pytest"),
+        (["python", "-m", "pytest", "-q"], "pytest"),
+        (["python", "-m", "custom_module", "-q"], "custom_module"),
+    ],
+)
+def test_missing_docker_tool_confirmed_executable(monkeypatch, argv, missing_tool):
+    monkeypatch.setattr(
+        "crewai_sdlc_poc.tools.sandbox_tools.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=1),
+    )
+
+    assert _missing_docker_tool("python:3.13-slim", argv) == missing_tool
+
+
+@pytest.mark.parametrize(
+    ("argv", "returncode"),
+    [
+        (["git", "status"], 0),
+        (["ruff", "check", "."], 0),
+        (["uvicorn", "app:app"], 0),
+        (["pytest", "-q"], 0),
+        (["python", "-m", "custom_module", "-q"], 0),
+    ],
+)
+def test_missing_docker_tool_present(monkeypatch, argv, returncode):
+    monkeypatch.setattr(
+        "crewai_sdlc_poc.tools.sandbox_tools.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=returncode),
+    )
+
+    assert _missing_docker_tool("python:3.13-slim", argv) is None
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        subprocess.TimeoutExpired(["docker", "run"], 5),
+        OSError("docker daemon unavailable"),
+    ],
+)
+def test_missing_docker_tool_preflight_start_failure_is_not_missing(monkeypatch, failure):
+    def fail_preflight(*args, **kwargs):
+        raise failure
+
+    monkeypatch.setattr(
+        "crewai_sdlc_poc.tools.sandbox_tools.subprocess.run",
+        fail_preflight,
+    )
+
+    assert _missing_docker_tool("python:3.13-slim", ["git", "status"]) is None
+    assert _missing_docker_tool("python:3.13-slim", ["ruff", "check", "."]) is None
+
+
+@pytest.mark.parametrize("returncode", [125, 126, 127])
+def test_missing_docker_tool_docker_start_failure_is_not_missing(monkeypatch, returncode):
+    monkeypatch.setattr(
+        "crewai_sdlc_poc.tools.sandbox_tools.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=returncode),
+    )
+
+    assert _missing_docker_tool("python:3.13-slim", ["git", "status"]) is None
 
 
 def test_architecture_approval_rejection_and_persistence(tmp_path):
