@@ -1,7 +1,9 @@
 """Structured stage tasks, output models, and stage crews for the SDLC workflow.
 
-Descriptions use ``{objective}`` and ``{failure_evidence}`` placeholders that CrewAI
-fills from kickoff inputs; avoid literal braces in these strings.
+Descriptions use placeholders (``{objective}``, ``{requirements}``, ``{design}``,
+``{implementation}``, ``{tests}``, ``{failure_evidence}``) that CrewAI fills from kickoff
+inputs. Upstream artifact content is passed explicitly here because each stage runs in its
+own crew, so CrewAI ``context`` alone would not carry it. Avoid literal braces in these strings.
 """
 
 from dataclasses import dataclass
@@ -105,6 +107,7 @@ def build_stage_tasks(agents: AgentRoster) -> StageTasks:
     design = Task(
         description=(
             "Using the approved requirements, design the application architecture.\n"
+            "Approved requirements:\n{requirements}\n"
             "1. Define every REST endpoint with method, path, success status, and error statuses.\n"
             "2. Define the data models.\n"
             "3. Specify error handling, including 404 for unknown resources and 422 for "
@@ -119,9 +122,13 @@ def build_stage_tasks(agents: AgentRoster) -> StageTasks:
     implementation = Task(
         description=(
             "Implement the approved requirements and design as a FastAPI application.\n"
+            "Objective: {objective}\n"
+            "Approved requirements:\n{requirements}\n"
+            "Approved design:\n{design}\n"
             "1. Follow the endpoint contracts and data models exactly.\n"
             "2. Produce complete, executable Python source files.\n"
             "3. Keep every file syntactically valid and lint-clean.\n"
+            "4. Place the FastAPI application object named `app` in main.py at the workspace root.\n"
             "Return file paths and full contents only."
         ),
         expected_output="Implementation summary and complete source files.",
@@ -132,6 +139,9 @@ def build_stage_tasks(agents: AgentRoster) -> StageTasks:
     qa = Task(
         description=(
             "Write pytest tests for the implemented API.\n"
+            "Approved requirements:\n{requirements}\n"
+            "Approved design:\n{design}\n"
+            "Implementation files:\n{implementation}\n"
             "1. Cover every acceptance criterion with at least one test.\n"
             "2. Test success responses, 404 for unknown IDs, and 422 for invalid models.\n"
             "3. Report which acceptance criteria the tests cover.\n"
@@ -145,6 +155,9 @@ def build_stage_tasks(agents: AgentRoster) -> StageTasks:
     repair = Task(
         description=(
             "Repair the implementation using the failure evidence below.\n"
+            "Approved requirements:\n{requirements}\n"
+            "Approved design:\n{design}\n"
+            "Current implementation files:\n{implementation}\n"
             "Failure evidence: {failure_evidence}\n"
             "1. Identify the root cause shown by the evidence.\n"
             "2. Return corrected full file contents for every file that must change.\n"
@@ -158,6 +171,10 @@ def build_stage_tasks(agents: AgentRoster) -> StageTasks:
     review = Task(
         description=(
             "Review the implementation and tests against the requirements and design.\n"
+            "Approved requirements:\n{requirements}\n"
+            "Approved design:\n{design}\n"
+            "Implementation files:\n{implementation}\n"
+            "Test files:\n{tests}\n"
             "1. Check code quality, security, and maintainability.\n"
             "2. Check that every acceptance criterion is covered by tests.\n"
             "3. Classify each finding as blocking, major, or minor with a location.\n"

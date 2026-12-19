@@ -1,14 +1,200 @@
+import json
 from unittest.mock import MagicMock
 
 import pytest
 
 from crewai_sdlc_poc import cli
 from crewai_sdlc_poc.flows import sdlc_flow
-from crewai_sdlc_poc.flows.sdlc_flow import run_traced_kickoff, trace_kickoff
+from crewai_sdlc_poc.flows.sdlc_flow import (
+    MAX_REPAIR_ATTEMPTS,
+    UpstreamArtifactError,
+    create_workflow,
+    run_traced_kickoff,
+    run_workflow,
+    trace_kickoff,
+    workflow_dir,
+    workflow_file,
+)
+from crewai_sdlc_poc.state import ApprovalDecision, StageStatus, WorkflowStatus
+from crewai_sdlc_poc.storage import load_state
+from crewai_sdlc_poc.tasks import (
+    ApiEndpoint,
+    DesignOutput,
+    GeneratedTestsOutput,
+    ImplementationOutput,
+    RepairOutput,
+    RequirementsOutput,
+    ReviewFinding,
+    ReviewOutput,
+    SourceFile,
+)
+from crewai_sdlc_poc.tools import SandboxResult, apply_approval
 from crewai_sdlc_poc.tracing import LangfuseConfig
 
 PUBLIC_KEY = "pk-lf-test-public"
 SECRET_KEY = "sk-lf-test-secret"
+TIMESTAMP = "2026-01-01T00:00:00+00:00"
+
+
+@pytest.fixture(autouse=True)
+def _disable_crewai_trace_prompt(monkeypatch):
+    monkeypatch.setenv("CREWAI_TRACING_ENABLED", "false")
+
+
+def _requirements(summary="Todo API"):
+    return RequirementsOutput(
+        summary=summary,
+        functional_requirements=["CRUD todos"],
+        acceptance_criteria=["GET /todos returns 200"],
+    )
+
+
+def _design(item_route_has_404=True):
+    item_errors = [404] if item_route_has_404 else []
+    return DesignOutput(
+        summary="FastAPI in-memory service",
+        endpoints=[
+            ApiEndpoint(method="GET", path="/todos", description="list", success_status=200),
+            ApiEndpoint(
+                method="GET",
+                path="/todos/{id}",
+                description="get",
+                success_status=200,
+                error_statuses=item_errors,
+            ),
+            ApiEndpoint(
+                method="POST",
+                path="/todos",
+                description="create",
+                success_status=201,
+                error_statuses=[422],
+            ),
+        ],
+        data_models=["Todo"],
+        error_handling=["404 for unknown ids", "422 for invalid bodies"],
+    )
+
+
+def _implementation():
+    return ImplementationOutput(
+        summary="single module",
+        files=[SourceFile(path="main.py", content="app = object()\n")],
+    )
+
+
+def _tests():
+    return GeneratedTestsOutput(
+        files=[SourceFile(path="test_main.py", content="def test_ok():\n    assert True\n")],
+        covered_acceptance_criteria=["GET /todos returns 200"],
+    )
+
+
+def _review(blocking=False):
+    findings = (
+        [ReviewFinding(severity="blocking", location="main.py", description="unsafe input")]
+        if blocking
+        else []
+    )
+    return ReviewOutput(summary="review", findings=findings)
+
+
+class FakeRunner:
+    """Stands in for the CrewAI stage crews so orchestration tests make no LLM calls."""
+
+    def __init__(self, reviews=None, design=None, requirements=None):
+        self.calls: list[str] = []
+        self.evidence: list[str] = []
+        self.reviews = list(reviews) if reviews else [_review()]
+        self._design = design
+        self._requirements = requirements
+
+    def requirements(self, objective):
+        self.calls.append("requirements")
+        assert "Build" in objective
+        return self._requirements or _requirements()
+
+    def design(self, objective, requirements):
+        self.calls.append("design")
+        assert "GET /todos returns 200" in requirements
+        return self._design or _design()
+
+    def implementation(self, objective, requirements, design):
+        self.calls.append("implementation")
+        assert "FastAPI" in design
+        return _implementation()
+
+    def tests(self, objective, requirements, design, implementation):
+        self.calls.append("tests")
+        assert "main.py" in implementation
+        return _tests()
+
+    def repair(self, objective, requirements, design, implementation, failure_evidence):
+        self.calls.append("repair")
+        self.evidence.append(failure_evidence)
+        return RepairOutput(
+            root_cause="defect", files=[SourceFile(path="main.py", content="app = 1\n")]
+        )
+
+    def review(self, requirements, design, implementation, tests):
+        self.calls.append("review")
+        assert "test_main.py" in tests
+        return self.reviews.pop(0) if len(self.reviews) > 1 else self.reviews[0]
+
+
+def _result(exit_code, stdout="", stderr="", timed_out=False):
+    return SandboxResult(
+        exit_code=exit_code,
+        stdout=stdout,
+        stderr=stderr,
+        duration=0.1,
+        timestamp=TIMESTAMP,
+        timed_out=timed_out,
+    )
+
+
+PASS = _result(0, stdout="ok")
+STARTED = _result(124, timed_out=True)
+_CHECK_BY_EXECUTABLE = {
+    "compileall": "syntax",
+    "ruff": "lint",
+    "pytest": "tests",
+    "uvicorn": "startup",
+}
+
+
+class FakeCommands:
+    """Scripted command runner keyed by validation check; the last script entry repeats."""
+
+    def __init__(self, **scripts):
+        defaults = {"syntax": [PASS], "lint": [PASS], "tests": [PASS], "startup": [STARTED]}
+        self.scripts = {**defaults, **{k: list(v) for k, v in scripts.items()}}
+        self.calls: list[str] = []
+
+    def __call__(self, command, cwd, timeout, workspace_root=None, **_):
+        argv = list(command)
+        check = next(_CHECK_BY_EXECUTABLE[part] for part in argv if part in _CHECK_BY_EXECUTABLE)
+        self.calls.append(check)
+        queue = self.scripts[check]
+        return queue.pop(0) if len(queue) > 1 else queue[0]
+
+
+def _approve(tmp_path, workflow_id, kind, action="APPROVE"):
+    apply_approval(workflow_file(tmp_path, workflow_id), kind, action)
+
+
+def _pause_at_architecture(tmp_path, runner, commands):
+    state = create_workflow(tmp_path, "Build a Todo API")
+    paused = run_workflow(tmp_path, state.workflow_id, runner, command_runner=commands)
+    assert paused.status == WorkflowStatus.WAITING_ARCHITECTURE_APPROVAL
+    return state.workflow_id
+
+
+def _pause_at_final(tmp_path, runner, commands):
+    workflow_id = _pause_at_architecture(tmp_path, runner, commands)
+    _approve(tmp_path, workflow_id, "architecture")
+    paused = run_workflow(tmp_path, workflow_id, runner, command_runner=commands)
+    assert paused.status == WorkflowStatus.WAITING_FINAL_APPROVAL
+    return workflow_id
 
 
 class Recorder:
@@ -156,3 +342,196 @@ def test_trace_cli_kickoff_initializes_tracing_before_kickoff(monkeypatch, recor
 
 def _raise_stage_failed():
     raise RuntimeError("stage failed")
+
+
+def test_flow_pauses_at_architecture_then_completes_after_final_approval(tmp_path):
+    runner = FakeRunner()
+    commands = FakeCommands()
+    workflow_id = _pause_at_architecture(tmp_path, runner, commands)
+
+    state = load_state(workflow_file(tmp_path, workflow_id))
+    assert state.stage == StageStatus.ARCHITECTURE
+    assert state.requirements_approval == ApprovalDecision.APPROVED
+    assert state.architecture_approval == ApprovalDecision.PENDING
+    assert runner.calls == ["requirements", "design"]
+    assert (workflow_dir(tmp_path, workflow_id) / "design.md").read_text(encoding="utf-8")
+
+    _approve(tmp_path, workflow_id, "architecture")
+    awaiting_final = run_workflow(tmp_path, workflow_id, runner, command_runner=commands)
+
+    assert awaiting_final.status == WorkflowStatus.WAITING_FINAL_APPROVAL
+    assert awaiting_final.stage == StageStatus.REVIEW
+    assert awaiting_final.test_results["passed"] is True
+    assert awaiting_final.review_result["blocking"] is False
+    assert runner.calls == ["requirements", "design", "implementation", "tests", "review"]
+    assert commands.calls == ["syntax", "lint", "tests", "startup"]
+    assert (workflow_dir(tmp_path, workflow_id) / "app" / "main.py").exists()
+
+    _approve(tmp_path, workflow_id, "final")
+    completed = run_workflow(tmp_path, workflow_id, runner, command_runner=commands)
+
+    assert completed.status == WorkflowStatus.COMPLETED
+    assert completed.stage == StageStatus.COMPLETED
+    assert load_state(workflow_file(tmp_path, workflow_id)).status == WorkflowStatus.COMPLETED
+
+
+def test_resume_without_architecture_approval_stays_paused(tmp_path):
+    runner = FakeRunner()
+    workflow_id = _pause_at_architecture(tmp_path, runner, FakeCommands())
+    calls_before = list(runner.calls)
+
+    still_paused = run_workflow(tmp_path, workflow_id, runner, command_runner=FakeCommands())
+
+    assert still_paused.status == WorkflowStatus.WAITING_ARCHITECTURE_APPROVAL
+    assert still_paused.architecture_approval == ApprovalDecision.PENDING
+    assert runner.calls == calls_before
+
+
+def test_requirements_validation_failure_marks_workflow_failed(tmp_path):
+    class BlankSummaryRunner(FakeRunner):
+        def requirements(self, objective):
+            self.calls.append("requirements")
+            return _requirements(summary="   ")
+
+    runner = BlankSummaryRunner()
+    state = create_workflow(tmp_path, "Build a Todo API")
+
+    failed = run_workflow(tmp_path, state.workflow_id, runner, command_runner=FakeCommands())
+
+    assert failed.status == WorkflowStatus.FAILED
+    assert failed.error_details["stage"] == "requirements"
+    assert runner.calls == ["requirements"]
+
+
+def test_architecture_without_404_for_item_route_fails_validation(tmp_path):
+    runner = FakeRunner(design=_design(item_route_has_404=False))
+    state = create_workflow(tmp_path, "Build a Todo API")
+
+    failed = run_workflow(tmp_path, state.workflow_id, runner, command_runner=FakeCommands())
+
+    assert failed.status == WorkflowStatus.FAILED
+    assert failed.error_details["stage"] == "architecture"
+    assert "implementation" not in runner.calls
+
+
+def test_architecture_rejection_fails_without_implementation(tmp_path):
+    runner = FakeRunner()
+    workflow_id = _pause_at_architecture(tmp_path, runner, FakeCommands())
+
+    _approve(tmp_path, workflow_id, "architecture", "REJECT")
+    rejected = run_workflow(tmp_path, workflow_id, runner, command_runner=FakeCommands())
+
+    assert rejected.status == WorkflowStatus.FAILED
+    assert rejected.architecture_approval == ApprovalDecision.REJECTED
+    assert runner.calls == ["requirements", "design"]
+
+
+def test_failing_test_is_repaired_with_real_stderr_evidence(tmp_path):
+    runner = FakeRunner()
+    commands = FakeCommands(tests=[_result(1, stderr="AssertionError: expected 200"), PASS])
+    workflow_id = _pause_at_architecture(tmp_path, runner, commands)
+    _approve(tmp_path, workflow_id, "architecture")
+
+    repaired = run_workflow(tmp_path, workflow_id, runner, command_runner=commands)
+
+    assert repaired.status == WorkflowStatus.WAITING_FINAL_APPROVAL
+    assert repaired.retry_count == 1
+    assert runner.calls.count("repair") == 1
+    assert "AssertionError: expected 200" in runner.evidence[0]
+
+
+def test_repair_exhaustion_escalates_to_human_with_evidence_preserved(tmp_path):
+    runner = FakeRunner()
+    commands = FakeCommands(tests=[_result(1, stderr="boom")])
+    workflow_id = _pause_at_architecture(tmp_path, runner, commands)
+    _approve(tmp_path, workflow_id, "architecture")
+
+    escalated = run_workflow(tmp_path, workflow_id, runner, command_runner=commands)
+
+    assert escalated.status == WorkflowStatus.FAILED
+    assert escalated.retry_count == MAX_REPAIR_ATTEMPTS == 3
+    assert runner.calls.count("repair") == MAX_REPAIR_ATTEMPTS
+    assert escalated.error_details["status"] == "HUMAN_INTERVENTION_REQUIRED"
+    assert "boom" in escalated.error_details["evidence"]
+
+
+def test_blocking_review_finding_returns_to_developer_then_passes(tmp_path):
+    runner = FakeRunner(reviews=[_review(blocking=True), _review()])
+    workflow_id = _pause_at_architecture(tmp_path, runner, FakeCommands())
+    _approve(tmp_path, workflow_id, "architecture")
+
+    reviewed = run_workflow(tmp_path, workflow_id, runner, command_runner=FakeCommands())
+
+    assert reviewed.status == WorkflowStatus.WAITING_FINAL_APPROVAL
+    assert reviewed.retry_count == 1
+    assert runner.calls.count("review") == 2
+    assert runner.calls.count("repair") == 1
+
+
+def test_unresolved_blocking_review_escalates_after_repair_limit(tmp_path):
+    runner = FakeRunner(reviews=[_review(blocking=True)])
+    workflow_id = _pause_at_architecture(tmp_path, runner, FakeCommands())
+    _approve(tmp_path, workflow_id, "architecture")
+
+    escalated = run_workflow(tmp_path, workflow_id, runner, command_runner=FakeCommands())
+
+    assert escalated.status == WorkflowStatus.FAILED
+    assert escalated.retry_count == MAX_REPAIR_ATTEMPTS
+    assert escalated.error_details["status"] == "HUMAN_INTERVENTION_REQUIRED"
+    assert "unsafe input" in escalated.error_details["evidence"]
+
+
+def test_final_rejection_fails_without_completion(tmp_path):
+    runner = FakeRunner()
+    commands = FakeCommands()
+    workflow_id = _pause_at_final(tmp_path, runner, commands)
+
+    _approve(tmp_path, workflow_id, "final", "REJECT")
+    rejected = run_workflow(tmp_path, workflow_id, runner, command_runner=commands)
+
+    assert rejected.status == WorkflowStatus.FAILED
+    assert rejected.final_approval == ApprovalDecision.REJECTED
+    assert rejected.stage != StageStatus.COMPLETED
+
+
+def test_sandbox_tool_failure_stops_without_repair(tmp_path):
+    runner = FakeRunner()
+    commands = FakeCommands(syntax=[_result(126, stderr="sandbox unavailable")])
+    workflow_id = _pause_at_architecture(tmp_path, runner, commands)
+    _approve(tmp_path, workflow_id, "architecture")
+
+    failed = run_workflow(tmp_path, workflow_id, runner, command_runner=commands)
+
+    assert failed.status == WorkflowStatus.FAILED
+    assert failed.error_details["status"] == "TOOL_FAILURE"
+    assert "sandbox unavailable" in failed.error_details["stderr"]
+    assert "repair" not in runner.calls
+
+
+def test_missing_upstream_artifact_fails_loudly(tmp_path):
+    runner = FakeRunner()
+    workflow_id = _pause_at_architecture(tmp_path, runner, FakeCommands())
+    (workflow_dir(tmp_path, workflow_id) / "requirements.md").unlink()
+    _approve(tmp_path, workflow_id, "architecture")
+
+    with pytest.raises(UpstreamArtifactError, match="requirements"):
+        run_workflow(tmp_path, workflow_id, runner, command_runner=FakeCommands())
+
+    persisted = load_state(workflow_file(tmp_path, workflow_id))
+    assert persisted.status == WorkflowStatus.FAILED
+    assert "implementation" not in runner.calls
+
+
+def test_cli_start_reports_architecture_pause(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "_load_tracing_config", lambda: None)
+
+    exit_code = cli.main(
+        ["start", "--objective", "Build a Todo API", "--state-root", str(tmp_path)],
+        runner_factory=FakeRunner,
+        command_runner=FakeCommands(),
+    )
+
+    report = json.loads(capsys.readouterr().out)
+    assert exit_code == 0
+    assert report["status"] == "waiting_architecture_approval"
+    assert report["stage"] == "architecture"
