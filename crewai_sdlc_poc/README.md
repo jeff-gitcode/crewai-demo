@@ -56,8 +56,9 @@ python -m crewai_sdlc_poc.cli reject-architecture --workflow-id <id>
 python -m crewai_sdlc_poc.cli reject-final --workflow-id <id>
 ```
 
-All approval decisions are persisted atomically. Rejection marks the workflow failed;
-`resume` continues only when the persisted approval state permits it.
+All approval decisions are persisted atomically. Rejection preserves feedback and
+requeues the architecture or review stage for revision; `resume` continues only when
+the persisted state permits it.
 
 ## Test and execution reports
 
@@ -73,6 +74,26 @@ exit codes, stdout, stderr, duration, and UTC timestamp for pytest, Ruff, and
 `compileall`. `test-report` itself does not append to
 `crewai_sdlc_poc/reports/cli-command-evidence.json`; that file records only real
 invocations of workflow CLI commands.
+
+## Docker validation image
+
+Build the validation image with:
+
+```bash
+cd crewai_sdlc_poc
+powershell -ExecutionPolicy Bypass -File build-validation-image.ps1
+```
+
+Run validation inside the image:
+
+```bash
+docker run --rm -v %CD%:/workspace -w /workspace crewai-sdlc-validation:local `
+  python -m pytest -q tests
+docker run --rm -v %CD%:/workspace -w /workspace crewai-sdlc-validation:local `
+  ruff check src tests
+docker run --rm -v %CD%:/workspace -w /workspace crewai-sdlc-validation:local `
+  python -m compileall -q src tests
+```
 
 Mocked unit and flow tests use fake runners and commands. Their pass status does not
 represent real LLM, CrewAI, or external-service execution. Real CrewAI requires

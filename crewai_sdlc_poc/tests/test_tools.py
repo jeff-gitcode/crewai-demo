@@ -98,6 +98,35 @@ def test_sandbox_host_opt_in(monkeypatch, tmp_path):
     assert result.exit_code == 0
 
 
+def test_sandbox_host_opt_in_scrubs_provider_and_tracing_secrets(monkeypatch, tmp_path):
+    monkeypatch.setenv("ALLOW_HOST_SANDBOX_TESTS", "true")
+    monkeypatch.setenv("OPENAI_API_KEY", "secret-openai")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "secret-langfuse")
+    monkeypatch.setattr("shutil.which", lambda name: None)
+
+    captured = {}
+
+    def fake_run(argv, **kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(
+        "crewai_sdlc_poc.tools.sandbox_tools.subprocess.run",
+        fake_run,
+    )
+
+    run_in_sandbox(
+        ["python", "-m", "compileall", "-q", "."],
+        cwd=tmp_path,
+        timeout=5,
+        workspace_root=tmp_path,
+    )
+
+    host_env = captured["env"]
+    assert "OPENAI_API_KEY" not in host_env
+    assert "LANGFUSE_SECRET_KEY" not in host_env
+
+
 def test_docker_sandbox_uses_relative_cwd(monkeypatch, tmp_path):
     workspace = tmp_path / "workspace"
     nested_cwd = workspace / "subdir"
@@ -132,6 +161,40 @@ def test_docker_sandbox_uses_relative_cwd(monkeypatch, tmp_path):
     assert result.exit_code == 0
     assert "-w" in docker_calls[0]
     assert docker_calls[0][docker_calls[0].index("-w") + 1] == "/workspace/subdir"
+
+
+def test_docker_sandbox_stops_container_on_timeout(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        "crewai_sdlc_poc.tools.sandbox_tools._docker_available",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        "crewai_sdlc_poc.tools.sandbox_tools._missing_docker_tool",
+        lambda docker_image, argv: None,
+    )
+
+    docker_calls = []
+
+    def fake_run(argv, **kwargs):
+        docker_calls.append(argv)
+        if "run" in argv and "--name" in argv:
+            raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(
+        "crewai_sdlc_poc.tools.sandbox_tools.subprocess.run",
+        fake_run,
+    )
+
+    result = run_in_sandbox(
+        ["python", "-m", "pytest", "-q"],
+        cwd=tmp_path,
+        timeout=1,
+        workspace_root=tmp_path,
+    )
+
+    assert result.exit_code == 124
+    assert any("docker" in str(call) and "stop" in str(call) for call in docker_calls)
 
 
 @pytest.mark.parametrize(

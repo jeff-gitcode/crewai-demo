@@ -24,6 +24,7 @@ from crewai_sdlc_poc.reporting import (
 )
 from crewai_sdlc_poc.state import (
     ApprovalDecision,
+    StageStatus,
     WorkflowState,
     WorkflowStatus,
 )
@@ -59,10 +60,18 @@ def apply_architecture_rejection(
     }
 
     if final:
+        if state.stage != StageStatus.REVIEW:
+            raise ValueError("final rejection requires the review stage")
+        if state.status != WorkflowStatus.WAITING_FINAL_APPROVAL:
+            raise ValueError("final rejection requires a matching waiting status")
         state.final_approval = ApprovalDecision.REJECTED
         state.transition_status(WorkflowStatus.RUNNING)
         return state
 
+    if state.stage != StageStatus.ARCHITECTURE:
+        raise ValueError("architecture rejection requires the architecture stage")
+    if state.status != WorkflowStatus.WAITING_ARCHITECTURE_APPROVAL:
+        raise ValueError("architecture rejection requires a matching waiting status")
     state.architecture_approval = ApprovalDecision.REJECTED
     state.transition_status(WorkflowStatus.RUNNING)
     return state
@@ -270,15 +279,32 @@ def main(
             else:
                 kind = args.explicit_kind
                 action = "REJECT" if args.command.startswith("reject-") else "APPROVE"
-                try:
-                    apply_approval(workflow_file(state_root, args.workflow_id), kind, action)
-                except (FileNotFoundError, ValueError) as exc:
-                    command_stderr = f"approval rejected: {exc}"
-                    command_exit = 2
-                    print(command_stderr, file=sys.stderr)
-                    state = None
+                if action == "REJECT":
+                    try:
+                        state = load_state(workflow_file(state_root, args.workflow_id))
+                        state = apply_architecture_rejection(
+                            state,
+                            "Rejected; revision required.",
+                            final=(kind == "final"),
+                        )
+                        save_state(state, workflow_file(state_root, args.workflow_id))
+                    except (FileNotFoundError, ValueError) as exc:
+                        command_stderr = f"rejection rejected: {exc}"
+                        command_exit = 2
+                        print(command_stderr, file=sys.stderr)
+                        state = None
+                    else:
+                        command_exit = 0
                 else:
-                    state = load_state(workflow_file(state_root, args.workflow_id))
+                    try:
+                        apply_approval(workflow_file(state_root, args.workflow_id), kind, action)
+                    except (FileNotFoundError, ValueError) as exc:
+                        command_stderr = f"approval rejected: {exc}"
+                        command_exit = 2
+                        print(command_stderr, file=sys.stderr)
+                        state = None
+                    else:
+                        state = load_state(workflow_file(state_root, args.workflow_id))
     except (FileNotFoundError, ValueError) as exc:
         command_stderr = str(exc)
         command_exit = 2

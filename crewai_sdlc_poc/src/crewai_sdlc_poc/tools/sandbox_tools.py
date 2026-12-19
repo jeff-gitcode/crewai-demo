@@ -7,6 +7,7 @@ import time
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict
 
@@ -23,6 +24,21 @@ class SandboxResult(BaseModel):
 
 
 DEFAULT_VALIDATION_DOCKER_IMAGE = "crewai-sdlc-validation:local"
+SECRET_ENV_NAMES = frozenset(
+    {
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "GOOGLE_API_KEY",
+        "GEMINI_API_KEY",
+        "AZURE_OPENAI_API_KEY",
+        "GROQ_API_KEY",
+        "MISTRAL_API_KEY",
+        "LANGFUSE_PUBLIC_KEY",
+        "LANGFUSE_SECRET_KEY",
+        "GITHUB_TOKEN",
+        "GH_TOKEN",
+    }
+)
 
 
 def validation_docker_image() -> str:
@@ -179,12 +195,21 @@ def run_in_sandbox(
         container_cwd = "/workspace"
         if relative_cwd != Path("."):
             container_cwd += "/" + "/".join(relative_cwd.parts)
+        container_name = f"crewai-validation-{uuid4().hex}"
         docker_argv = [
             "docker",
             "run",
             "--rm",
+            "--name",
+            container_name,
             "--network",
             "none",
+            "--cpus",
+            "1",
+            "--memory",
+            "1g",
+            "--pids-limit",
+            "128",
             "-v",
             f"{workspace}:{'/workspace'}",
             "-w",
@@ -209,10 +234,28 @@ def run_in_sandbox(
                 timestamp=_timestamp(),
             )
         except subprocess.TimeoutExpired as exc:
+            try:
+                subprocess.run(
+                    ["docker", "stop", container_name],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
+                    check=False,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                pass
             return SandboxResult(
                 exit_code=124,
-                stdout=exc.stdout.decode() if isinstance(exc.stdout, bytes) else (exc.stdout or ""),
-                stderr=exc.stderr.decode() if isinstance(exc.stderr, bytes) else (exc.stderr or ""),
+                stdout=(
+                    exc.stdout.decode()
+                    if isinstance(exc.stdout, bytes)
+                    else (exc.stdout or "")
+                ),
+                stderr=(
+                    exc.stderr.decode()
+                    if isinstance(exc.stderr, bytes)
+                    else (exc.stderr or "")
+                ),
                 duration=time.perf_counter() - started,
                 timestamp=_timestamp(),
                 timed_out=True,
@@ -229,6 +272,10 @@ def run_in_sandbox(
             timestamp=_timestamp(),
         )
 
+    safe_env = os.environ.copy()
+    for name in SECRET_ENV_NAMES:
+        safe_env.pop(name, None)
+
     try:
         completed = subprocess.run(
             argv,
@@ -238,6 +285,7 @@ def run_in_sandbox(
             timeout=timeout,
             check=False,
             shell=False,
+            env=safe_env,
         )
         return SandboxResult(
             exit_code=completed.returncode,

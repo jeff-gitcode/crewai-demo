@@ -35,3 +35,37 @@ def test_final_rejection_requeues_review_revision(tmp_path):
     assert updated.stage == StageStatus.REVIEW
     assert updated.status == WorkflowStatus.RUNNING
     assert updated.error_details["feedback"].startswith("Fix the missing")
+
+
+def test_architecture_rejection_rejects_wrong_stage():
+    state = WorkflowState(
+        workflow_id="wrong-architecture-stage",
+        stage=StageStatus.REVIEW,
+        status=WorkflowStatus.WAITING_FINAL_APPROVAL,
+    )
+
+    try:
+        apply_architecture_rejection(state, feedback="Wrong gate")
+    except ValueError as exc:
+        assert "architecture" in str(exc)
+    else:
+        raise AssertionError("architecture rejection must validate stage")
+
+
+def test_final_rejection_rejects_wrong_stage():
+    state = WorkflowState(
+        workflow_id="wrong-final-stage",
+        stage=StageStatus.ARCHITECTURE,
+        status=WorkflowStatus.WAITING_ARCHITECTURE_APPROVAL,
+    )
+
+    try:
+        apply_architecture_rejection(
+            state,
+            feedback="Wrong gate",
+            final=True,
+        )
+    except ValueError as exc:
+        assert "final" in str(exc)
+    else:
+        raise AssertionError("final rejection must validate stage")

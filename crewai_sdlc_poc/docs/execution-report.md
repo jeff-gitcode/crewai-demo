@@ -25,6 +25,19 @@ and real LLM kickoff remains credential-blocked:
 3. **Documentation gap.** `LLM_PROVIDER` is documented but never read by the POC. CrewAI
    itself reads `MODEL` and infers the provider from the model name.
 
+## Closeout verification
+
+- Host suite: 191 passed, 1 live-CrewAI test skipped.
+- Docker validation suite: 191 passed, 1 live-CrewAI test skipped.
+- Docker build: `crewai-sdlc-validation:local` built successfully and includes Python,
+  Ruff, pytest, FastAPI, httpx, CrewAI and tracing dependencies.
+- Docker compileall: exit 0.
+- Docker Ruff: exit 0.
+- Rejection revision: architecture and final rejection paths now preserve feedback and
+  requeue the workflow for revision.
+- Approval evidence: CLI reports include artifact paths, test results, and review result.
+- Live LLM kickoff: still BLOCKED; no provider credential or opt-in live test succeeded.
+
 ## Real commands executed
 
 | Check | Command | Result |
