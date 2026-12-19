@@ -49,6 +49,75 @@ def _normalize_command(command: str | Sequence[str]) -> list[str]:
     return [str(part) for part in command]
 
 
+def _missing_docker_tool(docker_image: str, argv: Sequence[str]) -> str | None:
+    """Preflight tools that are not guaranteed by the default slim Python image."""
+    executable = Path(str(argv[0])).name.lower()
+    module: str | None = None
+    command: list[str] | None = None
+
+    if executable == "git":
+        tool = "git"
+        command = [
+            "docker",
+            "run",
+            "--rm",
+            "--entrypoint",
+            "sh",
+            docker_image,
+            "-c",
+            "command -v git >/dev/null 2>&1",
+        ]
+    elif executable == "ruff":
+        tool = "ruff"
+        module = "ruff"
+    elif executable == "uvicorn":
+        tool = "uvicorn"
+        module = "uvicorn"
+    elif executable in {"pytest", "py"} or (
+        executable in {"python", "python3"}
+        and len(argv) >= 3
+        and argv[1] == "-m"
+    ):
+        if executable in {"python", "python3"} and len(argv) >= 3:
+            module = str(argv[2])
+            if module == "compileall":
+                return None
+            tool = "ruff" if module == "ruff" else "pytest"
+        else:
+            module = "pytest"
+            tool = "pytest"
+    else:
+        return None
+
+    if module is not None:
+        command = [
+            "docker",
+            "run",
+            "--rm",
+            docker_image,
+            "python",
+            "-c",
+            (
+                "import importlib.util,sys;"
+                f"sys.exit(0 if importlib.util.find_spec({module!r}) else 1)"
+            ),
+        ]
+
+    if command is None:
+        return tool
+    try:
+        completed = subprocess.run(
+            command,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=False,
+        )
+        return None if completed.returncode == 0 else tool
+    except (OSError, subprocess.TimeoutExpired):
+        return tool
+
+
 def run_in_sandbox(
     command: str | Sequence[str],
     cwd: str | Path,
@@ -70,7 +139,7 @@ def run_in_sandbox(
     workspace = Path(workspace_root).resolve()
     working_directory = Path(cwd).resolve()
     try:
-        working_directory.relative_to(workspace)
+        relative_cwd = working_directory.relative_to(workspace)
     except ValueError:
         return SandboxResult(
             exit_code=126,
@@ -82,6 +151,19 @@ def run_in_sandbox(
 
     started = time.perf_counter()
     if _docker_available():
+        missing_tool = _missing_docker_tool(docker_image, argv)
+        if missing_tool is not None:
+            return SandboxResult(
+                exit_code=127,
+                stdout="",
+                stderr=f"docker sandbox missing required tool: {missing_tool}",
+                duration=time.perf_counter() - started,
+                timestamp=_timestamp(),
+            )
+
+        container_cwd = "/workspace"
+        if relative_cwd != Path("."):
+            container_cwd += "/" + "/".join(relative_cwd.parts)
         docker_argv = [
             "docker",
             "run",
@@ -91,7 +173,7 @@ def run_in_sandbox(
             "-v",
             f"{workspace}:{'/workspace'}",
             "-w",
-            "/workspace",
+            container_cwd,
             docker_image,
             *argv,
         ]

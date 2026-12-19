@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from crewai_sdlc_poc.state import (
@@ -10,6 +12,7 @@ from crewai_sdlc_poc.storage import load_state
 from crewai_sdlc_poc.tools.approval_tools import apply_approval
 from crewai_sdlc_poc.tools.command_tools import run_allowlisted_command
 from crewai_sdlc_poc.tools.file_tools import read_text, write_text
+from crewai_sdlc_poc.tools.sandbox_tools import run_in_sandbox
 
 
 def test_path_traversal_rejection(tmp_path):
@@ -90,6 +93,72 @@ def test_sandbox_host_opt_in(monkeypatch, tmp_path):
     )
 
     assert result.exit_code == 0
+
+
+def test_docker_sandbox_uses_relative_cwd(monkeypatch, tmp_path):
+    workspace = tmp_path / "workspace"
+    nested_cwd = workspace / "subdir"
+    nested_cwd.mkdir(parents=True)
+    docker_calls = []
+
+    monkeypatch.setattr(
+        "crewai_sdlc_poc.tools.sandbox_tools._docker_available",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        "crewai_sdlc_poc.tools.sandbox_tools._missing_docker_tool",
+        lambda docker_image, argv: None,
+    )
+
+    def fake_run(argv, **kwargs):
+        docker_calls.append(argv)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(
+        "crewai_sdlc_poc.tools.sandbox_tools.subprocess.run",
+        fake_run,
+    )
+
+    result = run_in_sandbox(
+        ["python", "-m", "compileall", "-q", "."],
+        cwd=nested_cwd,
+        timeout=5,
+        workspace_root=workspace,
+    )
+
+    assert result.exit_code == 0
+    assert "-w" in docker_calls[0]
+    assert docker_calls[0][docker_calls[0].index("-w") + 1] == "/workspace/subdir"
+
+
+@pytest.mark.parametrize(
+    ("argv", "missing_tool"),
+    [
+        (["git", "status"], "git"),
+        (["ruff", "check", "."], "ruff"),
+        (["uvicorn", "app:app"], "uvicorn"),
+    ],
+)
+def test_docker_sandbox_reports_missing_tool(monkeypatch, tmp_path, argv, missing_tool):
+    monkeypatch.setattr(
+        "crewai_sdlc_poc.tools.sandbox_tools._docker_available",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        "crewai_sdlc_poc.tools.sandbox_tools._missing_docker_tool",
+        lambda docker_image, command: missing_tool,
+    )
+
+    result = run_in_sandbox(
+        argv,
+        cwd=tmp_path,
+        timeout=5,
+        workspace_root=tmp_path,
+    )
+
+    assert result.exit_code == 127
+    assert missing_tool in result.stderr
+    assert "missing required tool" in result.stderr
 
 
 def test_architecture_approval_rejection_and_persistence(tmp_path):
