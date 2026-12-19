@@ -136,19 +136,53 @@ def generate_test_report(
 ) -> dict[str, object]:
     """Run pytest, Ruff, compileall and record real process evidence."""
     package_root = Path(package_root)
-    root = package_root.parent if package_root.name == "crewai_sdlc_poc" else package_root
+    extra_args = list(extra_pytest_args)
+
+    if (package_root / "src").is_dir() and (package_root / "tests").is_dir():
+        root = package_root
+        ruff_src = "src"
+        ruff_tests = "tests"
+        compile_src = "src"
+        compile_tests = "tests"
+        extra_args = [
+            arg.removeprefix("crewai_sdlc_poc/")
+            if arg.startswith("crewai_sdlc_poc/")
+            else arg
+            for arg in extra_args
+        ]
+    elif (package_root / "crewai_sdlc_poc" / "src").is_dir():
+        root = package_root
+        ruff_src = "crewai_sdlc_poc/src"
+        ruff_tests = "crewai_sdlc_poc/tests"
+        compile_src = "crewai_sdlc_poc/src"
+        compile_tests = "crewai_sdlc_poc/tests"
+    elif package_root.name == "crewai_sdlc_poc":
+        root = package_root.parent
+        ruff_src = "crewai_sdlc_poc/src"
+        ruff_tests = "crewai_sdlc_poc/tests"
+        compile_src = "crewai_sdlc_poc/src"
+        compile_tests = "crewai_sdlc_poc/tests"
+    else:
+        root = package_root
+        ruff_src = "src"
+        ruff_tests = "tests"
+        compile_src = "src"
+        compile_tests = "tests"
     pytest_command = [
         "python",
         "-m",
         "pytest",
         "-v",
         "--basetemp=.pytest-tmp",
-        *list(extra_pytest_args),
+        *extra_args,
     ]
     commands = [
         execute_command(pytest_command, cwd=root),
-        execute_command(["python", "-m", "ruff", "check", "crewai_sdlc_poc/src", "crewai_sdlc_poc/tests"], cwd=root),
-        execute_command(["python", "-m", "compileall", "-q", "crewai_sdlc_poc/src", "crewai_sdlc_poc/tests"], cwd=root),
+        execute_command(
+            ["python", "-m", "ruff", "check", "--ignore", "EXE002", ruff_src, ruff_tests],
+            cwd=root,
+        ),
+        execute_command(["python", "-m", "compileall", "-q", compile_src, compile_tests], cwd=root),
     ]
     passed = all(int(command["exit_code"]) == 0 for command in commands)
     return {

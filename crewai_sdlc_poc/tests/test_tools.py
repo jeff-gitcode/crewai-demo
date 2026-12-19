@@ -35,7 +35,9 @@ def test_write_and_read_text_are_workspace_only(tmp_path):
     assert read_text(workspace, "notes/result.txt") == "hello"
 
 
-def test_allowed_command_capture(tmp_path):
+def test_allowed_command_capture(monkeypatch, tmp_path):
+    monkeypatch.setenv("ALLOW_HOST_SANDBOX_TESTS", "true")
+    monkeypatch.setattr("shutil.which", lambda name: None)
     result = run_allowlisted_command(
         ["python", "-m", "compileall", "-q", "."],
         cwd=tmp_path,

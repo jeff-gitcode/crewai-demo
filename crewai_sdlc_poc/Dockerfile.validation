@@ -1,5 +1,7 @@
 FROM python:3.13-slim
 
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /workspace
 ENV PYTHONPATH=/workspace/src
 
@@ -9,6 +11,11 @@ RUN python -m pip install --no-cache-dir \
     pytest \
     ruff \
     uvicorn \
-    crewai==1.15.54
+    crewai==1.15.54 \
+    python-dotenv \
+    "langfuse>=4,<5" \
+    openinference-instrumentation-crewai \
+    opentelemetry-sdk \
+    opentelemetry-exporter-otlp-proto-http
 
-RUN python -c "import fastapi, httpx, pytest, ruff, uvicorn, crewai"
+RUN python -c "import fastapi, httpx, pytest, ruff, uvicorn, crewai, langfuse"
