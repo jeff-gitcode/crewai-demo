@@ -26,7 +26,10 @@ Copy the placeholder environment file before running an LLM-backed workflow:
 copy crewai_sdlc_poc\.env.example crewai_sdlc_poc\.env
 ```
 
-Set `LLM_PROVIDER`, `MODEL`, and only the credential variable for the selected provider.
+Set `MODEL` and only the credential variable for the selected provider (for example
+`OPENAI_API_KEY`). CrewAI reads `MODEL` (also `MODEL_NAME` / `OPENAI_MODEL_NAME`) and
+infers the provider from the model name; the default is `gpt-6-luna`, which needs
+`OPENAI_API_KEY`. The POC itself does not read `LLM_PROVIDER`.
 Do not commit `.env` or real credentials.
 
 ## Workflow
@@ -73,8 +76,24 @@ invocations of workflow CLI commands.
 
 Mocked unit and flow tests use fake runners and commands. Their pass status does not
 represent real LLM, CrewAI, or external-service execution. Real CrewAI requires
-`LLM_PROVIDER`, `MODEL`, and the provider credential in `.env`, and is not claimed
-as executed unless a real kickoff command succeeds and is recorded.
+`MODEL` and the provider credential in `.env`, and is not claimed as executed unless a
+real kickoff command succeeds and is recorded.
+
+## Verification status and known limitations
+
+See `docs/execution-report.md` for the Task 9 evidence. Summary: the full pytest suite,
+Ruff, `compileall`, the generated API OpenAPI smoke check, and real CrewAI object
+construction pass, but the POC is **not marked complete**.
+
+- A real LLM kickoff has not run: no provider credential was available. Structured
+  outputs and tool use against a real model are untested.
+- The default Docker sandbox image (`python:3.13-slim`) does not include `ruff`,
+  `pytest`, or `fastapi` and runs with networking disabled, so Docker-backed lint and
+  test validation currently returns exit code 127 (`TOOL_FAILURE`).
+- `ALLOW_HOST_SANDBOX_TESTS=true` only enables host execution when Docker is
+  unavailable; it does not override a working Docker daemon.
+- `generated_todo_app/` is a deterministic fallback implementation. It is not produced
+  by a real agent run.
 
 ## API
 
