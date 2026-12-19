@@ -58,15 +58,11 @@ def test_stage_tasks_are_assigned_to_matching_agents(roster: AgentRoster, mocked
     assert mocked_tasks.review.agent is roster.code_reviewer
 
 
-def test_stage_task_context_declares_dependencies(mocked_tasks: StageTasks):
+def test_stage_tasks_do_not_use_crewai_context(mocked_tasks: StageTasks):
     t = mocked_tasks
 
-    assert getattr(t.requirements, "context", None) is None
-    assert t.design.context == [t.requirements]
-    assert t.implementation.context == [t.requirements, t.design]
-    assert t.qa.context == [t.requirements, t.design, t.implementation]
-    assert t.repair.context == [t.implementation, t.qa]
-    assert t.review.context == [t.requirements, t.design, t.implementation, t.qa]
+    for task in (t.requirements, t.design, t.implementation, t.qa, t.repair, t.review):
+        assert not isinstance(getattr(task, "context", None), list)
 
 
 def test_stage_crews_hold_one_stage_agent_each(roster: AgentRoster, mocked_tasks: StageTasks):
@@ -92,7 +88,7 @@ def test_real_crewai_objects_accept_stage_configuration(roster: AgentRoster):
     tasks = build_stage_tasks(roster)
     crews = build_stage_crews(roster, tasks)
 
-    assert tasks.design.context == [tasks.requirements]
+    assert not isinstance(tasks.design.context, list)
     assert crews.review.agents == [roster.code_reviewer]
     assert [agent.role for agent in roster.all()] == ROLES
 

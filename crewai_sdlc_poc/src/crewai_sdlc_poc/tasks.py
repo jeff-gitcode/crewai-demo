@@ -2,8 +2,9 @@
 
 Descriptions use placeholders (``{objective}``, ``{requirements}``, ``{design}``,
 ``{implementation}``, ``{tests}``, ``{failure_evidence}``) that CrewAI fills from kickoff
-inputs. Upstream artifact content is passed explicitly here because each stage runs in its
-own crew, so CrewAI ``context`` alone would not carry it. Avoid literal braces in these strings.
+inputs. Upstream artifact content is passed explicitly through these placeholders and never
+through CrewAI ``context``, which would reuse stale outputs across kickoffs. Avoid literal
+braces in these strings.
 """
 
 from dataclasses import dataclass
@@ -116,7 +117,6 @@ def build_stage_tasks(agents: AgentRoster) -> StageTasks:
         ),
         expected_output="Design with summary, endpoint contracts, data models, and error handling.",
         agent=agents.software_architect,
-        context=[requirements],
         output_pydantic=DesignOutput,
     )
     implementation = Task(
@@ -133,7 +133,6 @@ def build_stage_tasks(agents: AgentRoster) -> StageTasks:
         ),
         expected_output="Implementation summary and complete source files.",
         agent=agents.backend_developer,
-        context=[requirements, design],
         output_pydantic=ImplementationOutput,
     )
     qa = Task(
@@ -149,7 +148,6 @@ def build_stage_tasks(agents: AgentRoster) -> StageTasks:
         ),
         expected_output="Pytest test files and the list of covered acceptance criteria.",
         agent=agents.qa_engineer,
-        context=[requirements, design, implementation],
         output_pydantic=GeneratedTestsOutput,
     )
     repair = Task(
@@ -165,7 +163,6 @@ def build_stage_tasks(agents: AgentRoster) -> StageTasks:
         ),
         expected_output="Root cause and corrected full source files.",
         agent=agents.backend_developer,
-        context=[implementation, qa],
         output_pydantic=RepairOutput,
     )
     review = Task(
@@ -182,7 +179,6 @@ def build_stage_tasks(agents: AgentRoster) -> StageTasks:
         ),
         expected_output="Review summary and classified findings.",
         agent=agents.code_reviewer,
-        context=[requirements, design, implementation, qa],
         output_pydantic=ReviewOutput,
     )
     return StageTasks(

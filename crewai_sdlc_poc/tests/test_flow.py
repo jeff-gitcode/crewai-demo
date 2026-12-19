@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from unittest.mock import MagicMock
 
 import pytest
@@ -14,6 +16,7 @@ from crewai_sdlc_poc.flows.sdlc_flow import (
     trace_kickoff,
     workflow_dir,
     workflow_file,
+    write_readiness_probe,
 )
 from crewai_sdlc_poc.state import ApprovalDecision, StageStatus, WorkflowStatus
 from crewai_sdlc_poc.storage import load_state
@@ -153,29 +156,33 @@ def _result(exit_code, stdout="", stderr="", timed_out=False):
 
 
 PASS = _result(0, stdout="ok")
-STARTED = _result(124, timed_out=True)
-_CHECK_BY_EXECUTABLE = {
-    "compileall": "syntax",
-    "ruff": "lint",
-    "pytest": "tests",
-    "uvicorn": "startup",
-}
+TIMED_OUT = _result(124, timed_out=True)
+_CHECK_BY_EXECUTABLE = {"compileall": "syntax", "ruff": "lint", "pytest": "tests"}
 
 
 class FakeCommands:
     """Scripted command runner keyed by validation check; the last script entry repeats."""
 
     def __init__(self, **scripts):
-        defaults = {"syntax": [PASS], "lint": [PASS], "tests": [PASS], "startup": [STARTED]}
+        defaults = {"syntax": [PASS], "lint": [PASS], "tests": [PASS], "readiness": [PASS]}
         self.scripts = {**defaults, **{k: list(v) for k, v in scripts.items()}}
         self.calls: list[str] = []
 
     def __call__(self, command, cwd, timeout, workspace_root=None, **_):
         argv = list(command)
-        check = next(_CHECK_BY_EXECUTABLE[part] for part in argv if part in _CHECK_BY_EXECUTABLE)
+        if "test_readiness.py" in argv:
+            check = "readiness"
+        else:
+            check = next(
+                _CHECK_BY_EXECUTABLE[part] for part in argv if part in _CHECK_BY_EXECUTABLE
+            )
         self.calls.append(check)
         queue = self.scripts[check]
         return queue.pop(0) if len(queue) > 1 else queue[0]
+
+
+def _raise_stage_failed():
+    raise RuntimeError("stage failed")
 
 
 def _approve(tmp_path, workflow_id, kind, action="APPROVE"):
@@ -340,8 +347,55 @@ def test_trace_cli_kickoff_initializes_tracing_before_kickoff(monkeypatch, recor
     assert recorder.events[-1] == "flush"
 
 
-def _raise_stage_failed():
-    raise RuntimeError("stage failed")
+def test_readiness_timeout_is_not_treated_as_started(tmp_path):
+    runner = FakeRunner()
+    commands = FakeCommands(readiness=[TIMED_OUT])
+    workflow_id = _pause_at_architecture(tmp_path, runner, commands)
+    _approve(tmp_path, workflow_id, "architecture")
+
+    escalated = run_workflow(tmp_path, workflow_id, runner, command_runner=commands)
+
+    assert escalated.status == WorkflowStatus.FAILED
+    assert escalated.test_results["readiness_passed"] is False
+    assert escalated.error_details["status"] == "HUMAN_INTERVENTION_REQUIRED"
+    assert "[readiness]" in escalated.error_details["evidence"]
+    assert "timed_out=True" in escalated.error_details["evidence"]
+
+
+def test_readiness_failure_is_repaired_then_passes(tmp_path):
+    runner = FakeRunner()
+    commands = FakeCommands(readiness=[_result(1, stderr="ImportError: no app"), PASS])
+    workflow_id = _pause_at_architecture(tmp_path, runner, commands)
+    _approve(tmp_path, workflow_id, "architecture")
+
+    repaired = run_workflow(tmp_path, workflow_id, runner, command_runner=commands)
+
+    assert repaired.status == WorkflowStatus.WAITING_FINAL_APPROVAL
+    assert repaired.test_results["readiness_passed"] is True
+    assert runner.calls.count("repair") == 1
+    assert "ImportError: no app" in runner.evidence[0]
+
+
+@pytest.mark.parametrize(
+    ("main_source", "expected_ready"),
+    [
+        ("from fastapi import FastAPI\n\napp = FastAPI()\n", True),
+        ("from fastapi import FastAPI\n\nvalue = 1\n", False),
+    ],
+)
+def test_readiness_probe_passes_only_for_a_served_app(tmp_path, main_source, expected_ready):
+    (tmp_path / "main.py").write_text(main_source, encoding="utf-8")
+    write_readiness_probe(tmp_path)
+
+    completed = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "test_readiness.py"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert (completed.returncode == 0) is expected_ready
 
 
 def test_flow_pauses_at_architecture_then_completes_after_final_approval(tmp_path):
@@ -362,9 +416,10 @@ def test_flow_pauses_at_architecture_then_completes_after_final_approval(tmp_pat
     assert awaiting_final.status == WorkflowStatus.WAITING_FINAL_APPROVAL
     assert awaiting_final.stage == StageStatus.REVIEW
     assert awaiting_final.test_results["passed"] is True
+    assert awaiting_final.test_results["readiness_passed"] is True
     assert awaiting_final.review_result["blocking"] is False
     assert runner.calls == ["requirements", "design", "implementation", "tests", "review"]
-    assert commands.calls == ["syntax", "lint", "tests", "startup"]
+    assert commands.calls == ["syntax", "lint", "tests", "readiness"]
     assert (workflow_dir(tmp_path, workflow_id) / "app" / "main.py").exists()
 
     _approve(tmp_path, workflow_id, "final")

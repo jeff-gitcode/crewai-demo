@@ -44,7 +44,19 @@ _VALIDATION_CHECKS = (
     ("lint", ["ruff", "check", "."], 120.0),
     ("tests", ["pytest", "-q"], 300.0),
 )
-_STARTUP_CHECK = ("startup", ["uvicorn", "main:app", "--host", "127.0.0.1", "--port", "8000"], 10.0)
+READINESS_TEST_FILE = "test_readiness.py"
+_READINESS_CHECK = ("readiness", ["pytest", "-q", READINESS_TEST_FILE], 120.0)
+# Orchestrator-owned probe: readiness means the generated app imports and serves its
+# OpenAPI document through the ASGI stack. It is fixed text, never LLM output.
+_READINESS_PROBE = """from fastapi.testclient import TestClient
+
+
+def test_application_is_ready():
+    from main import app
+
+    response = TestClient(app).get("/openapi.json")
+    assert response.status_code == 200
+"""
 
 logger = logging.getLogger(__name__)
 
@@ -160,8 +172,8 @@ def completion_gaps(state: WorkflowState) -> list[str]:
         gaps.append("API implementation does not exist")
     if not state.test_results.get("passed"):
         gaps.append("automated tests have not passed")
-    if not state.test_results.get("startup_passed"):
-        gaps.append("application startup has not been verified")
+    if not state.test_results.get("readiness_passed"):
+        gaps.append("application readiness has not been verified")
     if not state.review_result:
         gaps.append("code review has not been recorded")
     elif state.review_result.get("blocking"):
@@ -201,9 +213,14 @@ def _status_of_outcome(state: WorkflowState) -> str:
 @dataclass(frozen=True)
 class _Validation:
     passed: bool
-    startup_passed: bool
+    readiness_passed: bool
     tool_failure: dict[str, Any] | None
     evidence: str
+
+
+def write_readiness_probe(app_directory: Path) -> Path:
+    """Write the fixed readiness test into the generated app directory."""
+    return write_text(app_directory, READINESS_TEST_FILE, _READINESS_PROBE)
 
 
 class SDLCFlow(Flow[SDLCFlowState]):
@@ -347,9 +364,10 @@ class SDLCFlow(Flow[SDLCFlowState]):
             self._persist()
 
     def _validate(self) -> _Validation:
+        write_readiness_probe(self._app_directory)
         checks: list[dict[str, Any]] = []
         tool_failure: dict[str, Any] | None = None
-        for name, argv, timeout in (*_VALIDATION_CHECKS, _STARTUP_CHECK):
+        for name, argv, timeout in (*_VALIDATION_CHECKS, _READINESS_CHECK):
             result = self.command_runner(
                 argv,
                 cwd=self._app_directory,
@@ -357,23 +375,27 @@ class SDLCFlow(Flow[SDLCFlowState]):
                 workspace_root=self._app_directory,
             )
             record = {"name": name, "command": list(argv), **result.model_dump()}
-            record["passed"] = result.timed_out if name == "startup" else result.exit_code == 0
+            record["passed"] = result.exit_code == 0 and not result.timed_out
             checks.append(record)
             if result.exit_code in TOOL_FAILURE_EXIT_CODES and not result.timed_out:
                 tool_failure = record
                 break
 
-        startup_passed = any(c["name"] == "startup" and c["passed"] for c in checks)
-        passed = tool_failure is None and all(c["passed"] for c in checks) and len(checks) == 4
+        readiness_passed = any(c["name"] == "readiness" and c["passed"] for c in checks)
+        passed = (
+            tool_failure is None
+            and all(c["passed"] for c in checks)
+            and len(checks) == len(_VALIDATION_CHECKS) + 1
+        )
         evidence = "\n\n".join(_format_failure(c) for c in checks if not c["passed"])
         self.state.test_results = {
             "passed": passed,
-            "startup_passed": startup_passed,
+            "readiness_passed": readiness_passed,
             "tool_failure": tool_failure is not None,
             "checks": checks,
         }
         self._persist()
-        return _Validation(passed, startup_passed, tool_failure, evidence)
+        return _Validation(passed, readiness_passed, tool_failure, evidence)
 
     def _review(self) -> str | None:
         """Run the review; return blocking-finding evidence, or None when review is clean."""

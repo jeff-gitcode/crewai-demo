@@ -56,30 +56,38 @@ class StageRunner(Protocol):
 
 
 class CrewStageRunner:
-    """Runs the five SDLC stage crews through CrewAI; repair uses a Developer-only crew."""
+    """Runs the five SDLC stage crews through CrewAI; repair uses a Developer-only crew.
+
+    Tasks and crews are rebuilt for every kickoff so no CrewAI task output from an earlier
+    run can leak into a later stage; upstream content only arrives through kickoff inputs.
+    """
 
     def __init__(self, llm: Any = None, agents: AgentRoster | None = None) -> None:
         self._agents = agents or build_agents(llm)
-        self._tasks = build_stage_tasks(self._agents)
-        self._crews = build_stage_crews(self._agents, self._tasks)
-        self._repair_crew = Crew(
+
+    def _crew(self, stage: str) -> Crew:
+        return getattr(build_stage_crews(self._agents, build_stage_tasks(self._agents)), stage)
+
+    def _repair_crew(self) -> Crew:
+        tasks = build_stage_tasks(self._agents)
+        return Crew(
             agents=[self._agents.backend_developer],
-            tasks=[self._tasks.repair],
+            tasks=[tasks.repair],
             process=Process.sequential,
             verbose=False,
         )
 
     def requirements(self, objective: str) -> RequirementsOutput:
-        return _kickoff(self._crews.requirements, RequirementsOutput, objective=objective)
+        return _kickoff(self._crew("requirements"), RequirementsOutput, objective=objective)
 
     def design(self, objective: str, requirements: str) -> DesignOutput:
-        return _kickoff(self._crews.architecture, DesignOutput, requirements=requirements)
+        return _kickoff(self._crew("architecture"), DesignOutput, requirements=requirements)
 
     def implementation(
         self, objective: str, requirements: str, design: str
     ) -> ImplementationOutput:
         return _kickoff(
-            self._crews.implementation,
+            self._crew("implementation"),
             ImplementationOutput,
             objective=objective,
             requirements=requirements,
@@ -90,7 +98,7 @@ class CrewStageRunner:
         self, objective: str, requirements: str, design: str, implementation: str
     ) -> GeneratedTestsOutput:
         return _kickoff(
-            self._crews.qa,
+            self._crew("qa"),
             GeneratedTestsOutput,
             requirements=requirements,
             design=design,
@@ -106,7 +114,7 @@ class CrewStageRunner:
         failure_evidence: str,
     ) -> RepairOutput:
         return _kickoff(
-            self._repair_crew,
+            self._repair_crew(),
             RepairOutput,
             requirements=requirements,
             design=design,
@@ -118,7 +126,7 @@ class CrewStageRunner:
         self, requirements: str, design: str, implementation: str, tests: str
     ) -> ReviewOutput:
         return _kickoff(
-            self._crews.review,
+            self._crew("review"),
             ReviewOutput,
             requirements=requirements,
             design=design,
