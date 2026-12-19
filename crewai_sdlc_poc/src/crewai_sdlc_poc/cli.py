@@ -85,6 +85,20 @@ def _load_tracing_config() -> LangfuseConfig | None:
 
 
 def _report(state: WorkflowState) -> dict[str, object]:
+    return build_approval_evidence(state)
+
+
+def build_approval_evidence(state: WorkflowState) -> dict[str, object]:
+    implementation_artifacts = {
+        key: value
+        for key, value in state.artifact_paths.items()
+        if key.startswith("implementation:")
+    }
+    test_artifacts = {
+        key: value
+        for key, value in state.artifact_paths.items()
+        if key.startswith("tests:")
+    }
     return {
         "workflow_id": state.workflow_id,
         "stage": state.stage.value,
@@ -93,6 +107,11 @@ def _report(state: WorkflowState) -> dict[str, object]:
         "architecture_approval": state.architecture_approval.value,
         "final_approval": state.final_approval.value,
         "error": state.error_details,
+        "artifacts": dict(state.artifact_paths),
+        "implementation_artifacts": implementation_artifacts,
+        "test_artifacts": test_artifacts,
+        "test_results": state.test_results,
+        "review_result": state.review_result,
     }
 
 
