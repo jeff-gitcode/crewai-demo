@@ -90,7 +90,7 @@ Run validation inside the image (PowerShell; use `$PWD` on Windows, `$(pwd)` on 
 docker run --rm -v "${PWD}:/workspace" -w /workspace crewai-sdlc-validation:local `
   python -m pytest -q --basetemp=.pytest-tmp-docker tests
 docker run --rm -v "${PWD}:/workspace" -w /workspace crewai-sdlc-validation:local `
-  ruff check --ignore EXE002 src tests
+  ruff check --extend-ignore EXE002 src tests
 docker run --rm -v "${PWD}:/workspace" -w /workspace crewai-sdlc-validation:local `
   python -m compileall -q src tests
 ```
@@ -120,7 +120,7 @@ skips and the POC remains BLOCKED for real LLM evidence.
 ## Verification status and known limitations
 
 See `docs/execution-report.md` for the fresh closeout evidence. Summary: the host and
-Docker suites (197 passed, 1 skipped), Ruff, `compileall`, the API smoke check, and real
+Docker suites (198 passed, 1 skipped), Ruff, `compileall`, the API smoke check, and real
 CrewAI object construction pass, but the POC is **not marked complete**.
 
 - A real LLM kickoff has not run: no provider credential was available. Structured

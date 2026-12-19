@@ -2,7 +2,7 @@
 
 Final verification (Task 9 plus closeout). Evidence date: 2026-12-19/20 (UTC).
 Machine-readable command evidence: `crewai_sdlc_poc/reports/test-report.json` (regenerated
-2026-12-19T13:47:34Z via a real `python -m crewai_sdlc_poc.cli test-report` invocation) and
+2026-12-19T13:57:03Z via a real `python -m crewai_sdlc_poc.cli test-report` invocation) and
 `crewai_sdlc_poc/reports/cli-command-evidence.json` (real workflow CLI invocations only;
 currently empty).
 
@@ -29,10 +29,10 @@ credential is available, so a real CrewAI kickoff was never attempted or claimed
 
 ## Closeout verification (fresh evidence)
 
-- Host suite (via `test-report`): **197 passed, 1 skipped**, 124 warnings, 21.85 s, exit 0.
-- Host suite (direct): 197 passed, 1 skipped, 123 warnings, 20.46 s.
+- Host suite (via `test-report`): **198 passed, 1 skipped**, 123 warnings, 20.83 s, exit 0.
+- Host suite (direct): 198 passed, 1 skipped, 123 warnings, 20.83 s.
 - Docker image build: `crewai-sdlc-validation:local` built successfully (cached layers).
-- Docker validation suite: **197 passed, 1 skipped**, 123 warnings, 44.72 s, exit 0.
+- Docker validation suite: **198 passed, 1 skipped**, 123 warnings, 47.22 s, exit 0.
 - Host Ruff (`--extend-ignore EXE002`): `All checks passed!`, exit 0.
 - Docker Ruff (`--extend-ignore EXE002`): `All checks passed!`, exit 0. `EXE002` is ignored
   because Windows bind-mounted generated files have no Linux executable semantics.
@@ -41,8 +41,10 @@ credential is available, so a real CrewAI kickoff was never attempted or claimed
   empty list 200, create 201, read 200, update 200, missing 404, invalid 422, delete 204,
   repeated delete 404.
 - Rejection revision: architecture and final rejection preserve feedback and requeue the
-  workflow for revision; rejection cannot advance the workflow. All legacy reject actions
-  route through the same revision path.
+  workflow for revision; rejection cannot advance the workflow. Feedback reaches the next
+  architecture design, re-review input, or repair evidence; it is cleared only after a kickoff
+  uses it, and is preserved in tool-failure evidence if no revision kickoff ran. All legacy
+  reject actions route through the same validated revision path.
 - Approval evidence: CLI reports include artifact paths, test results, and review result.
 - Credential hygiene: no provider credential in the environment or `.env`; report files
   contain no secret values.
@@ -54,12 +56,12 @@ credential is available, so a real CrewAI kickoff was never attempted or claimed
 
 | Check | Command | Result |
 |---|---|---|
-| Full pytest suite (direct) | `python -m pytest -q --basetemp=.pytest-tmp` | 197 passed, 1 skipped, 123 warnings, 20.46 s |
-| Full pytest via report CLI | `python -m crewai_sdlc_poc.cli test-report` | exit 0; 197 passed, 1 skipped, 124 warnings, 21.85 s |
+| Full pytest suite (direct) | `python -m pytest -q --basetemp=.pytest-tmp` | 198 passed, 1 skipped, 123 warnings, 20.83 s |
+| Full pytest via report CLI | `python -m crewai_sdlc_poc.cli test-report` | exit 0; 198 passed, 1 skipped, 123 warnings, 20.83 s |
 | Host Ruff | `python -m ruff check --extend-ignore EXE002 src tests` | exit 0, `All checks passed!` (ruff 0.17.8) |
 | Host compile | `python -m compileall -q src tests` | exit 0 (covers `generated_todo_app`) |
 | Docker build | `powershell -ExecutionPolicy Bypass -File build-validation-image.ps1` | exit 0; `crewai-sdlc-validation:local` |
-| Docker pytest | `docker run --rm -v <root>:/workspace -w /workspace crewai-sdlc-validation:local python -m pytest -q --basetemp=.pytest-tmp-docker tests` | 197 passed, 1 skipped, 44.72 s |
+| Docker pytest | `docker run --rm -v <root>:/workspace -w /workspace crewai-sdlc-validation:local python -m pytest -q --basetemp=.pytest-tmp-docker tests` | 198 passed, 1 skipped, 47.22 s |
 | Docker Ruff | `docker run --rm ... crewai-sdlc-validation:local ruff check --extend-ignore EXE002 src tests` | exit 0, `All checks passed!` |
 | Docker compile | `docker run --rm ... crewai-sdlc-validation:local python -m compileall -q src tests` | exit 0 |
 | API startup | `python -m uvicorn crewai_sdlc_poc.generated_todo_app.main:app --app-dir src --host 127.0.0.1 --port 18081` | startup complete, listener confirmed, stopped by PID |
@@ -100,7 +102,7 @@ rejection, tool failure, and completion after both approvals.
 
 ## Mocked versus real CrewAI execution
 
-- **Mocked (executed):** the 198-item suite (197 passed, 1 skipped) uses fake stage runners
+- **Mocked (executed):** the 199-item suite (198 passed, 1 skipped) uses fake stage runners
   and scripted command runners. A passing mocked result proves POC control flow,
   persistence, and policy only.
 - **Mock LLM with real validators (executed once, not a committed test):** a fake stage

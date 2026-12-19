@@ -277,10 +277,11 @@ class SDLCFlow(Flow[SDLCFlowState]):
         with self._guard("architecture"):
             self.state.transition_status(WorkflowStatus.RUNNING)
             objective = self._read_artifact("objective")
-            requirements = with_revision_feedback(
-                self._read_artifact("requirements"), self._take_revision_feedback()
-            )
+            feedback = self._revision_feedback()
+            requirements = with_revision_feedback(self._read_artifact("requirements"), feedback)
             output = self.runner.design(objective=objective, requirements=requirements)
+            if feedback:
+                self._consume_revision_feedback()
             problems = validate_design(output)
             if problems:
                 self._fail("architecture", {"problems": problems})
@@ -336,31 +337,32 @@ class SDLCFlow(Flow[SDLCFlowState]):
         """Validate, repair within the attempt budget, and review until the gates pass."""
         with self._guard("remediation"):
             self.state.transition_status(WorkflowStatus.RUNNING)
-            revision_feedback = self._take_revision_feedback()
+            revision_feedback = self._revision_feedback()
             while True:
                 validation = self._validate()
                 if validation.tool_failure is not None:
+                    # No revision kickoff used the feedback; keep it queued for a later resume.
                     self._fail_tool(validation.tool_failure)
                     return
                 if not validation.passed:
+                    evidence = with_revision_feedback(validation.evidence, revision_feedback)
                     if not self._can_repair():
-                        self._escalate(
-                            "validation",
-                            with_revision_feedback(validation.evidence, revision_feedback),
-                        )
+                        self._escalate("validation", evidence)
+                        self._consume_revision_feedback()
                         return
-                    self._repair(with_revision_feedback(validation.evidence, revision_feedback))
+                    self._repair(evidence)
+                    self._consume_revision_feedback()
                     continue
 
-                blocking_evidence = self._review()
+                blocking_evidence = self._review(feedback=revision_feedback)
+                self._consume_revision_feedback()
                 if blocking_evidence is None:
                     return
+                evidence = with_revision_feedback(blocking_evidence, revision_feedback)
                 if not self._can_repair():
-                    self._escalate(
-                        "review", with_revision_feedback(blocking_evidence, revision_feedback)
-                    )
+                    self._escalate("review", evidence)
                     return
-                self._repair(with_revision_feedback(blocking_evidence, revision_feedback))
+                self._repair(evidence)
 
     @router(remediation_stage)
     def gate_remediation(self) -> str:
@@ -417,13 +419,18 @@ class SDLCFlow(Flow[SDLCFlowState]):
         self._persist()
         return _Validation(passed, readiness_passed, tool_failure, evidence)
 
-    def _review(self) -> str | None:
-        """Run the review; return blocking-finding evidence, or None when review is clean."""
+    def _review(self, feedback: str = "") -> str | None:
+        """Run the review; return blocking-finding evidence, or None when review is clean.
+
+        Rejection feedback is passed to the reviewer as part of the implementation input
+        and recorded in the review result so a clean re-review still acts on the human's
+        stated reason instead of silently dropping it.
+        """
         self._enter(StageStatus.REVIEW)
         output: ReviewOutput = self.runner.review(
             requirements=self._read_artifact("requirements"),
             design=self._read_artifact("design"),
-            implementation=self._implementation_text(),
+            implementation=with_revision_feedback(self._implementation_text(), feedback),
             tests=self._tests_text(),
         )
         blocking = blocking_findings(output.findings)
@@ -431,23 +438,29 @@ class SDLCFlow(Flow[SDLCFlowState]):
             "summary": output.summary,
             "blocking": bool(blocking),
             "findings": [finding.model_dump() for finding in output.findings],
+            "revision_feedback": feedback,
         }
         self._persist()
         if not blocking:
             return None
         return review_evidence(blocking)
 
-    def _take_revision_feedback(self) -> str:
-        """Consume queued rejection feedback so the next revision kickoff can use it."""
+    def _revision_feedback(self) -> str:
+        """Read queued rejection feedback without clearing it from persisted state."""
         details = self.state.error_details
         if not isinstance(details, dict) or not details.get("revision_required"):
             return ""
-        feedback = str(details.get("feedback", "")).strip()
+        return str(details.get("feedback", "")).strip()
+
+    def _consume_revision_feedback(self) -> None:
+        """Clear rejection feedback only after a revision kickoff has used it."""
+        details = self.state.error_details
+        if not isinstance(details, dict) or not details.get("revision_required"):
+            return
         details.pop("revision_required", None)
         details.pop("feedback", None)
         self.state.error_details = details
         self._persist()
-        return feedback
 
     def _repair(self, evidence: str) -> None:
         self.state.increment_retry()
@@ -477,15 +490,18 @@ class SDLCFlow(Flow[SDLCFlowState]):
         self._persist()
 
     def _fail_tool(self, record: dict[str, Any]) -> None:
-        self.state.mark_failed(
-            {
-                "status": TOOL_FAILURE_STATUS,
-                "check": record["name"],
-                "exit_code": record["exit_code"],
-                "stdout": record["stdout"],
-                "stderr": record["stderr"],
-            }
-        )
+        details: dict[str, Any] = {
+            "status": TOOL_FAILURE_STATUS,
+            "check": record["name"],
+            "exit_code": record["exit_code"],
+            "stdout": record["stdout"],
+            "stderr": record["stderr"],
+        }
+        feedback = self._revision_feedback()
+        if feedback:
+            details["revision_required"] = True
+            details["feedback"] = feedback
+        self.state.mark_failed(details)
         self._persist()
 
     def _fail(self, stage: str, details: dict[str, Any]) -> None:

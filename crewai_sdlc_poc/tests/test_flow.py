@@ -108,6 +108,7 @@ class FakeRunner:
         self.calls: list[str] = []
         self.evidence: list[str] = []
         self.design_requirements: list[str] = []
+        self.review_implementations: list[str] = []
         self.reviews = list(reviews) if reviews else [_review()]
         self._design = design
         self._requirements = requirements
@@ -142,6 +143,7 @@ class FakeRunner:
 
     def review(self, requirements, design, implementation, tests):
         self.calls.append("review")
+        self.review_implementations.append(implementation)
         assert "test_main.py" in tests
         return self.reviews.pop(0) if len(self.reviews) > 1 else self.reviews[0]
 
@@ -668,6 +670,9 @@ def test_final_rejection_returns_to_review_without_completion(tmp_path):
     assert rejected.final_approval == ApprovalDecision.REJECTED
     assert "revision_required" not in rejected.error_details
     assert rejected.stage != StageStatus.COMPLETED
+    # A clean re-review must still receive the rejected human's feedback.
+    assert "Revise the architecture." in runner.review_implementations[-1]
+    assert rejected.review_result["revision_feedback"] == "Revise the architecture."
 
 
 def test_final_rejection_feedback_reaches_repair(tmp_path):
@@ -698,6 +703,19 @@ def test_sandbox_tool_failure_stops_without_repair(tmp_path, exit_code):
     assert failed.error_details["exit_code"] == exit_code
     assert "sandbox unavailable" in failed.error_details["stderr"]
     assert "repair" not in runner.calls
+
+
+def test_rejection_feedback_survives_a_tool_failure_before_revision(tmp_path):
+    runner = FakeRunner()
+    commands = FakeCommands(syntax=[PASS, _result(125, stderr="sandbox unavailable")])
+    workflow_id = _pause_at_final(tmp_path, runner, commands)
+
+    _approve(tmp_path, workflow_id, "final", "REJECT")
+    failed = run_workflow(tmp_path, workflow_id, runner, command_runner=commands)
+
+    assert failed.error_details["status"] == "TOOL_FAILURE"
+    assert failed.error_details["revision_required"] is True
+    assert failed.error_details["feedback"] == "Revise the architecture."
 
 
 def test_missing_upstream_artifact_fails_loudly(tmp_path):
