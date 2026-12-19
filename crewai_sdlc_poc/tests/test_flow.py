@@ -398,6 +398,106 @@ def test_readiness_probe_passes_only_for_a_served_app(tmp_path, main_source, exp
     assert (completed.returncode == 0) is expected_ready
 
 
+LIFESPAN_OK_MAIN = """from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+"""
+
+LIFESPAN_FAILURE_MAIN = """from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    msg = "database unavailable"
+    raise RuntimeError(msg)
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+"""
+
+
+@pytest.mark.parametrize(
+    ("main_source", "expected_ready"),
+    [(LIFESPAN_OK_MAIN, True), (LIFESPAN_FAILURE_MAIN, False)],
+    ids=["successful-lifespan", "raising-lifespan"],
+)
+def test_readiness_probe_runs_lifespan_before_requesting_openapi(
+    tmp_path, main_source, expected_ready
+):
+    (tmp_path / "main.py").write_text(main_source, encoding="utf-8")
+    write_readiness_probe(tmp_path)
+
+    completed = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "test_readiness.py"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert (completed.returncode == 0) is expected_ready
+    if not expected_ready:
+        assert "database unavailable" in completed.stdout + completed.stderr
+
+
+def _real_readiness_runner(argv, cwd, timeout, workspace_root=None, **_):
+    """Run only the readiness probe for real; every other check passes."""
+    if "test_readiness.py" not in argv:
+        return PASS
+    completed = subprocess.run(
+        [sys.executable, "-m", *argv],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+    return _result(completed.returncode, stdout=completed.stdout, stderr=completed.stderr)
+
+
+class LifespanFailureRunner(FakeRunner):
+    def implementation(self, objective, requirements, design):
+        self.calls.append("implementation")
+        return ImplementationOutput(
+            summary="raising lifespan",
+            files=[SourceFile(path="main.py", content=LIFESPAN_FAILURE_MAIN)],
+        )
+
+    def repair(self, objective, requirements, design, implementation, failure_evidence):
+        self.calls.append("repair")
+        self.evidence.append(failure_evidence)
+        return RepairOutput(
+            root_cause="lifespan still raises",
+            files=[SourceFile(path="main.py", content=LIFESPAN_FAILURE_MAIN)],
+        )
+
+
+def test_flow_fails_readiness_when_lifespan_startup_raises(tmp_path):
+    runner = LifespanFailureRunner()
+    workflow_id = _pause_at_architecture(tmp_path, runner, _real_readiness_runner)
+    _approve(tmp_path, workflow_id, "architecture")
+
+    escalated = run_workflow(tmp_path, workflow_id, runner, command_runner=_real_readiness_runner)
+
+    assert escalated.status == WorkflowStatus.FAILED
+    assert escalated.test_results["readiness_passed"] is False
+    assert escalated.error_details["status"] == "HUMAN_INTERVENTION_REQUIRED"
+    evidence = escalated.error_details["evidence"]
+    assert "[readiness]" in evidence
+    assert "database unavailable" in evidence
+
+
 def test_flow_pauses_at_architecture_then_completes_after_final_approval(tmp_path):
     runner = FakeRunner()
     commands = FakeCommands()

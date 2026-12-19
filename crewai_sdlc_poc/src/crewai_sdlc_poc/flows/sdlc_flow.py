@@ -54,7 +54,8 @@ _READINESS_PROBE = """from fastapi.testclient import TestClient
 def test_application_is_ready():
     from main import app
 
-    response = TestClient(app).get("/openapi.json")
+    with TestClient(app) as client:
+        response = client.get("/openapi.json")
     assert response.status_code == 200
 """
 
