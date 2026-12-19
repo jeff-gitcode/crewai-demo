@@ -15,6 +15,9 @@ from crewai.flow.flow import Flow, listen, router, start
 from langfuse import Langfuse, propagate_attributes
 
 from crewai_sdlc_poc.crews.sdlc_crews import StageRunner
+from crewai_sdlc_poc.policies import retry_policy
+from crewai_sdlc_poc.policies.retry_policy import can_repair, format_command_result
+from crewai_sdlc_poc.policies.review_policy import blocking_findings, review_evidence
 from crewai_sdlc_poc.state import (
     ApprovalDecision,
     StageStatus,
@@ -30,7 +33,7 @@ from crewai_sdlc_poc.tracing import DEFAULT_ENVIRONMENT, LangfuseConfig, flush_l
 
 SPAN_NAME = "crewai-sdlc-run"
 
-MAX_REPAIR_ATTEMPTS = 3
+MAX_REPAIR_ATTEMPTS = retry_policy.MAX_REPAIR_ATTEMPTS
 APP_DIRECTORY = "app"
 WORKFLOW_FILE = "workflow.json"
 OBJECTIVE_FILE = "objective.txt"
@@ -407,7 +410,7 @@ class SDLCFlow(Flow[SDLCFlowState]):
             implementation=self._implementation_text(),
             tests=self._tests_text(),
         )
-        blocking = [f for f in output.findings if f.severity == "blocking"]
+        blocking = blocking_findings(output.findings)
         self.state.review_result = {
             "summary": output.summary,
             "blocking": bool(blocking),
@@ -416,7 +419,7 @@ class SDLCFlow(Flow[SDLCFlowState]):
         self._persist()
         if not blocking:
             return None
-        return "\n".join(f"[{f.severity}] {f.location}: {f.description}" for f in blocking)
+        return review_evidence(blocking)
 
     def _repair(self, evidence: str) -> None:
         self.state.increment_retry()
@@ -432,7 +435,7 @@ class SDLCFlow(Flow[SDLCFlowState]):
         self._persist()
 
     def _can_repair(self) -> bool:
-        return self.state.retry_count < MAX_REPAIR_ATTEMPTS
+        return can_repair(self.state.retry_count)
 
     def _escalate(self, stage: str, evidence: str) -> None:
         self.state.mark_failed(
@@ -527,11 +530,7 @@ class SDLCFlow(Flow[SDLCFlowState]):
 
 
 def _format_failure(record: dict[str, Any]) -> str:
-    return (
-        f"[{record['name']}] exit={record['exit_code']} timed_out={record['timed_out']}\n"
-        f"$ {' '.join(record['command'])}\n"
-        f"stdout:\n{record['stdout']}\nstderr:\n{record['stderr']}"
-    )
+    return format_command_result(record, name=record["name"])
 
 
 def trace_kickoff(

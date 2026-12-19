@@ -58,7 +58,7 @@ class RepairOutput(BaseModel):
 
 
 class ReviewFinding(BaseModel):
-    severity: Literal["blocking", "major", "minor"]
+    severity: Literal["critical", "blocking", "major", "minor"]
     location: str
     description: str
 
