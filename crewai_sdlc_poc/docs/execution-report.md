@@ -9,7 +9,7 @@ invocations only; currently empty).
 
 **NOT COMPLETE.** The orchestrator, tools, state, policies, CLI, and Todo API verify
 successfully under mocked LLM execution, but required real-execution evidence is missing
-and one environment defect blocks real validation in the default sandbox:
+and real LLM kickoff remains credential-blocked:
 
 1. **Blocked - no LLM provider credential.** No provider key (`OPENAI_API_KEY`,
    `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, `AZURE_OPENAI_API_KEY`,
