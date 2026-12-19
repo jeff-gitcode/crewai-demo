@@ -76,17 +76,25 @@ def append_command_evidence(path: str | Path, evidence: dict[str, object]) -> Pa
     """Append one real CLI command record while preserving prior history."""
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    existing: dict[str, object] = {"commands": []}
     if destination.exists():
         try:
             loaded = json.loads(destination.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict) and isinstance(loaded.get("commands"), list):
-                existing = loaded
-        except (json.JSONDecodeError, OSError):
-            pass
-    commands = existing.setdefault("commands", [])
-    if isinstance(commands, list):
-        commands.append(evidence)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                f"refusing to overwrite corrupt CLI evidence JSON: {destination}: {exc}"
+            ) from exc
+        except OSError as exc:
+            raise RuntimeError(
+                f"unable to read CLI evidence JSON: {destination}: {exc}"
+            ) from exc
+        if not isinstance(loaded, dict) or not isinstance(loaded.get("commands"), list):
+            raise RuntimeError(
+                f"refusing to overwrite invalid CLI evidence JSON: {destination}"
+            )
+        existing = loaded
+    else:
+        existing: dict[str, object] = {"commands": []}
+    existing["commands"].append(evidence)
     return write_json_report(destination, existing)
 
 

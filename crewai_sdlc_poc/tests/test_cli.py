@@ -1,4 +1,5 @@
 
+import json
 import subprocess
 import sys
 
@@ -60,6 +61,8 @@ def test_in_process_main_does_not_rewrite_cli_evidence(tmp_path):
 
 
 def test_real_subprocess_appends_cli_evidence(tmp_path):
+    evidence_path = tmp_path / "cli-command-evidence.json"
+    evidence_path.unlink(missing_ok=True)
     first = subprocess.run(
         [
             sys.executable,
@@ -95,14 +98,45 @@ def test_real_subprocess_appends_cli_evidence(tmp_path):
         check=False,
     )
 
-    evidence_path = tmp_path / "cli-command-evidence.json"
     assert first.returncode == 2
     assert second.returncode == 2
-    import json
-
     evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
     assert len(evidence["commands"]) == 2
     assert evidence["commands"][0]["executable"] == sys.executable
+    assert evidence["commands"][0]["argv"] == [
+        sys.executable,
+        "-m",
+        "crewai_sdlc_poc.cli",
+        "status",
+        "--workflow-id",
+        "missing-one",
+        "--state-root",
+        str(tmp_path),
+        "--reports-dir",
+        str(tmp_path),
+    ]
+
+
+def test_real_subprocess_test_report_does_not_append_cli_evidence(tmp_path):
+    (tmp_path / "cli-command-evidence.json").unlink(missing_ok=True)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "crewai_sdlc_poc.cli",
+            "test-report",
+            "--reports-dir",
+            str(tmp_path),
+            "--pytest-arg",
+            "crewai_sdlc_poc/tests/test_reporting.py",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0
+    assert not (tmp_path / "cli-command-evidence.json").exists()
 
 
 def test_status_and_explicit_approval_commands(tmp_path):

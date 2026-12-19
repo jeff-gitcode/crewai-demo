@@ -152,8 +152,14 @@ def main(
     args = build_parser().parse_args(argv)
     state_root = Path(args.state_root)
     command_runner = command_runner or run_allowlisted_command
-    invocation = list(argv) if argv is not None else sys.argv[1:]
-    invocation_text = " ".join(invocation)
+    real_orig_argv = getattr(sys, "orig_argv", None)
+    if isinstance(real_orig_argv, list) and real_orig_argv:
+        real_invocation = list(real_orig_argv)
+    elif argv is not None:
+        real_invocation = [sys.executable, *list(argv)]
+    else:
+        real_invocation = [sys.executable, *sys.argv[1:]]
+    invocation_text = " ".join(real_invocation)
     started = time.perf_counter()
     timestamp = utc_timestamp()
     command_stdout = ""
@@ -217,9 +223,9 @@ def main(
             command_exit = 0
 
     evidence = {
-        "command": [sys.executable, *invocation],
+        "command": real_invocation,
         "executable": sys.executable,
-        "argv": [sys.executable, *invocation],
+        "argv": real_invocation,
         "invocation": invocation_text,
         "exit_code": command_exit,
         "stdout": command_stdout,
@@ -227,7 +233,7 @@ def main(
         "duration_seconds": round(time.perf_counter() - started, 6),
         "timestamp": timestamp,
     }
-    if write_evidence:
+    if write_evidence and args.command != "test-report":
         append_command_evidence(
             Path(args.reports_dir) / "cli-command-evidence.json",
             evidence,

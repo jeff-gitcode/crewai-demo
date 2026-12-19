@@ -115,3 +115,64 @@ The generated report is
 - Tracked CLI evidence already contains older history records created before the
   round-1 executable/argv fields were implemented; append logic preserves them,
   and new subprocess records include the complete fields.
+
+## Round 2 Fix Report
+
+### Findings fixed
+
+1. `append_command_evidence` now raises `RuntimeError` for corrupt JSON or invalid
+   evidence structure. It never replaces or truncates the bad file.
+2. `test-report` is explicitly excluded from CLI evidence appends. The tracked
+   `cli-command-evidence.json` was reset to an empty command history, and README
+   documents the separation.
+3. Real subprocess evidence uses `sys.orig_argv` (with an equivalent fallback).
+   The subprocess test asserts the full invocation includes the executable,
+   `-m`, module name, command, and options.
+4. Legacy test-generated records were removed from tracked CLI evidence.
+
+### Round 2 test names
+
+- `test_append_command_evidence_rejects_corrupt_json`
+- `test_real_subprocess_appends_cli_evidence`
+- `test_real_subprocess_test_report_does_not_append_cli_evidence`
+- Existing `test_append_command_evidence_preserves_history`
+
+### Exact commands and output
+
+```text
+python -m pytest crewai_sdlc_poc/tests/test_cli.py crewai_sdlc_poc/tests/test_reporting.py -q --basetemp=.pytest-tmp
+............                                                                 [100%]
+12 passed in 29.45s
+```
+
+```text
+python -m pytest -q --basetemp=.pytest-tmp
+179 passed, 123 warnings in 83.63s
+```
+
+```text
+python -m ruff check crewai_sdlc_poc/src crewai_sdlc_poc/tests
+All checks passed!
+```
+
+```text
+python -m compileall -q crewai_sdlc_poc/src crewai_sdlc_poc/tests
+exit code 0
+```
+
+```text
+python -m crewai_sdlc_poc.cli test-report --reports-dir crewai_sdlc_poc/reports --pytest-arg crewai_sdlc_poc/tests/test_reporting.py
+exit code 0
+pytest reporting subset: 5 passed
+Ruff: exit code 0
+compileall: exit code 0
+```
+
+The machine-readable test report was regenerated at
+`crewai_sdlc_poc/reports/test-report.json`. The CLI evidence file is
+`crewai_sdlc_poc/reports/cli-command-evidence.json` with no legacy records.
+
+### Round 2 concerns
+
+- Real CrewAI/LLM execution remains out of scope and unexecuted.
+- The test-report subprocess is intentionally not added to CLI evidence.

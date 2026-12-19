@@ -44,3 +44,17 @@ def test_append_command_evidence_preserves_history(tmp_path):
 
     evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
     assert [command["exit_code"] for command in evidence["commands"]] == [0, 1]
+
+
+def test_append_command_evidence_rejects_corrupt_json(tmp_path):
+    evidence_path = tmp_path / "cli-command-evidence.json"
+    evidence_path.write_text("{corrupt", encoding="utf-8")
+
+    try:
+        append_command_evidence(evidence_path, {"exit_code": 0})
+    except RuntimeError as exc:
+        assert "corrupt CLI evidence JSON" in str(exc)
+    else:
+        raise AssertionError("corrupt CLI evidence JSON must fail loudly")
+
+    assert evidence_path.read_text(encoding="utf-8") == "{corrupt"

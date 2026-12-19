@@ -67,8 +67,9 @@ python -m crewai_sdlc_poc.cli test-report --workflow-id <id>
 
 The report is written to `crewai_sdlc_poc/reports/test-report.json`. It records real
 exit codes, stdout, stderr, duration, and UTC timestamp for pytest, Ruff, and
-`compileall`. CLI invocations also append evidence to
-`crewai_sdlc_poc/reports/cli-command-evidence.json`.
+`compileall`. `test-report` itself does not append to
+`crewai_sdlc_poc/reports/cli-command-evidence.json`; that file records only real
+invocations of workflow CLI commands.
 
 Mocked unit and flow tests use fake runners and commands. Their pass status does not
 represent real LLM, CrewAI, or external-service execution. Real CrewAI requires
