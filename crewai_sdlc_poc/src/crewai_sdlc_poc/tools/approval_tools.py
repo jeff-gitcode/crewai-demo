@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from ..state import ApprovalDecision, WorkflowState
+from ..state import ApprovalDecision, WorkflowState, WorkflowStatus
 from ..storage import load_state, save_state
 
 
@@ -69,14 +69,27 @@ def apply_approval(
     )
 
     if normalized_kind == "architecture":
-        state.set_architecture_approval(approval_decision)
+        if normalized_action == "REJECT":
+            state.error_details = {
+                "revision_required": True,
+                "gate": "architecture",
+                "feedback": "Rejected; revision required.",
+            }
+            state.architecture_approval = ApprovalDecision.REJECTED
+            state.transition_status(WorkflowStatus.RUNNING)
+        else:
+            state.set_architecture_approval(approval_decision)
     else:
-        state.set_final_approval(approval_decision)
-
-    if normalized_action == "REJECT":
-        state.mark_failed(
-            {"approval": normalized_kind, "decision": "REJECTED"}
-        )
+        if normalized_action == "REJECT":
+            state.error_details = {
+                "revision_required": True,
+                "gate": "final",
+                "feedback": "Rejected; revision required.",
+            }
+            state.final_approval = ApprovalDecision.REJECTED
+            state.transition_status(WorkflowStatus.RUNNING)
+        else:
+            state.set_final_approval(approval_decision)
 
     if destination is not None:
         save_state(state, Path(destination))

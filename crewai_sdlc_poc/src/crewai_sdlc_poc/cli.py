@@ -66,6 +66,11 @@ def apply_architecture_rejection(
             raise ValueError("final rejection requires a matching waiting status")
         state.final_approval = ApprovalDecision.REJECTED
         state.transition_status(WorkflowStatus.RUNNING)
+        state.error_details = {
+            "revision_required": True,
+            "gate": "final",
+            "feedback": feedback,
+        }
         return state
 
     if state.stage != StageStatus.ARCHITECTURE:
@@ -74,6 +79,11 @@ def apply_architecture_rejection(
         raise ValueError("architecture rejection requires a matching waiting status")
     state.architecture_approval = ApprovalDecision.REJECTED
     state.transition_status(WorkflowStatus.RUNNING)
+    state.error_details = {
+        "revision_required": True,
+        "gate": "architecture",
+        "feedback": feedback,
+    }
     return state
 
 

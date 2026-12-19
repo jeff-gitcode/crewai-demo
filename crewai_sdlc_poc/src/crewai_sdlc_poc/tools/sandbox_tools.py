@@ -1,6 +1,7 @@
 """Docker-first command sandbox with an explicit local POC opt-in."""
 
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -39,6 +40,20 @@ SECRET_ENV_NAMES = frozenset(
         "GH_TOKEN",
     }
 )
+
+SECRET_ENV_PATTERNS = (
+    re.compile(
+        r"(?:^|[_-])(KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)(?:$|[_-])",
+        re.IGNORECASE,
+    ),
+)
+
+
+def _is_secret_env_name(name: str) -> bool:
+    upper = name.upper()
+    if upper in SECRET_ENV_NAMES:
+        return True
+    return any(pattern.search(upper) for pattern in SECRET_ENV_PATTERNS)
 
 
 def validation_docker_image() -> str:
@@ -273,8 +288,9 @@ def run_in_sandbox(
         )
 
     safe_env = os.environ.copy()
-    for name in SECRET_ENV_NAMES:
-        safe_env.pop(name, None)
+    for name in list(safe_env):
+        if _is_secret_env_name(name):
+            safe_env.pop(name, None)
 
     try:
         completed = subprocess.run(

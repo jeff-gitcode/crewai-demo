@@ -186,6 +186,18 @@ def _raise_stage_failed():
 
 
 def _approve(tmp_path, workflow_id, kind, action="APPROVE"):
+    if action == "REJECT":
+        from crewai_sdlc_poc.cli import apply_architecture_rejection
+        from crewai_sdlc_poc.storage import load_state, save_state
+
+        state = load_state(workflow_file(tmp_path, workflow_id))
+        state = apply_architecture_rejection(
+            state,
+            feedback="Revise the architecture.",
+            final=(kind == "final"),
+        )
+        save_state(state, workflow_file(tmp_path, workflow_id))
+        return
     apply_approval(workflow_file(tmp_path, workflow_id), kind, action)
 
 
@@ -576,9 +588,11 @@ def test_architecture_rejection_fails_without_implementation(tmp_path):
     _approve(tmp_path, workflow_id, "architecture", "REJECT")
     rejected = run_workflow(tmp_path, workflow_id, runner, command_runner=FakeCommands())
 
-    assert rejected.status == WorkflowStatus.FAILED
+    assert rejected.status == WorkflowStatus.WAITING_ARCHITECTURE_APPROVAL
     assert rejected.architecture_approval == ApprovalDecision.REJECTED
-    assert runner.calls == ["requirements", "design"]
+    assert rejected.error_details["revision_required"] is True
+    assert rejected.architecture_approval == ApprovalDecision.REJECTED
+    assert runner.calls == ["requirements", "design", "design"]
 
 
 def test_failing_test_is_repaired_with_real_stderr_evidence(tmp_path):
@@ -644,7 +658,9 @@ def test_final_rejection_fails_without_completion(tmp_path):
     _approve(tmp_path, workflow_id, "final", "REJECT")
     rejected = run_workflow(tmp_path, workflow_id, runner, command_runner=commands)
 
-    assert rejected.status == WorkflowStatus.FAILED
+    assert rejected.status == WorkflowStatus.WAITING_FINAL_APPROVAL
+    assert rejected.final_approval == ApprovalDecision.REJECTED
+    assert rejected.error_details["revision_required"] is True
     assert rejected.final_approval == ApprovalDecision.REJECTED
     assert rejected.stage != StageStatus.COMPLETED
 

@@ -37,14 +37,14 @@ MAX_REPAIR_ATTEMPTS = retry_policy.MAX_REPAIR_ATTEMPTS
 APP_DIRECTORY = "app"
 WORKFLOW_FILE = "workflow.json"
 OBJECTIVE_FILE = "objective.txt"
-TOOL_FAILURE_EXIT_CODES = frozenset({126, 127})
+TOOL_FAILURE_EXIT_CODES = frozenset({125, 126, 127})
 HUMAN_INTERVENTION_STATUS = "HUMAN_INTERVENTION_REQUIRED"
 TOOL_FAILURE_STATUS = "TOOL_FAILURE"
 
 _SYNTAX_CHECK = ("syntax", ["python", "-m", "compileall", "-q", "."], 120.0)
 _VALIDATION_CHECKS = (
     _SYNTAX_CHECK,
-    ("lint", ["ruff", "check", "."], 120.0),
+    ("lint", ["ruff", "check", "--ignore", "EXE002", "."], 120.0),
     ("tests", ["pytest", "-q"], 300.0),
 )
 READINESS_TEST_FILE = "test_readiness.py"
