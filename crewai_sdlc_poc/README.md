@@ -79,6 +79,20 @@ represent real LLM, CrewAI, or external-service execution. Real CrewAI requires
 `MODEL` and the provider credential in `.env`, and is not claimed as executed unless a
 real kickoff command succeeds and is recorded.
 
+## Optional real CrewAI verification
+
+This test is skipped unless all live credentials and opt-in are supplied:
+
+```bash
+set CREWAI_LIVE_TEST=true
+set MODEL=openai/gpt-4o-mini
+set OPENAI_API_KEY=...
+python -m pytest -q tests/test_live_crewai_optional.py -m live_crewai
+```
+
+Do not commit credentials or put them in reports. If credentials are missing, the test
+skips and the POC remains BLOCKED for real LLM evidence.
+
 ## Verification status and known limitations
 
 See `docs/execution-report.md` for the Task 9 evidence. Summary: the full pytest suite,

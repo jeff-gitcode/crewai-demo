@@ -39,3 +39,6 @@ line-length = 100
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--basetemp=.pytest-tmp"
+markers = [
+    "live_crewai: requires CREWAI_LIVE_TEST=true and provider credentials",
+]
