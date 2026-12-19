@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TypeVar
@@ -14,6 +15,11 @@ from crewai_sdlc_poc.flows.sdlc_flow import (
     run_traced_kickoff,
     run_workflow,
     workflow_file,
+)
+from crewai_sdlc_poc.reporting import (
+    generate_test_report,
+    utc_timestamp,
+    write_execution_report,
 )
 from crewai_sdlc_poc.state import WorkflowState
 from crewai_sdlc_poc.storage import load_state
@@ -95,8 +101,36 @@ def build_parser() -> argparse.ArgumentParser:
     approve = subcommands.add_parser("approve", help="record an architecture or final decision")
     approve.add_argument("--workflow-id", required=True)
     approve.add_argument("--kind", required=True, choices=["architecture", "final"])
-    approve.add_argument("--action", required=True, choices=["APPROVE", "REJECT"])
+    approve.add_argument("--action", choices=["APPROVE", "REJECT"], default="APPROVE")
     approve.add_argument("--state-root", default=str(DEFAULT_STATE_ROOT))
+
+    reject = subcommands.add_parser("reject", help="reject an architecture or final approval")
+    reject.add_argument("--workflow-id", required=True)
+    reject.add_argument("--kind", choices=["architecture", "final"], default="architecture")
+    reject.add_argument("--state-root", default=str(DEFAULT_STATE_ROOT))
+
+    for name, kind in (
+        ("approve-architecture", "architecture"),
+        ("approve-final", "final"),
+        ("reject-architecture", "architecture"),
+        ("reject-final", "final"),
+    ):
+        command = subcommands.add_parser(name, help=f"{name.replace('-', ' ')} a workflow")
+        command.add_argument("--workflow-id", required=True)
+        command.add_argument("--state-root", default=str(DEFAULT_STATE_ROOT))
+        command.set_defaults(explicit_kind=kind)
+
+    test_report = subcommands.add_parser(
+        "test-report",
+        help="run pytest, Ruff, and compile checks and write execution evidence",
+    )
+    test_report.add_argument("--workflow-id")
+    test_report.add_argument("--state-root", default=str(DEFAULT_STATE_ROOT))
+    test_report.add_argument("--pytest-arg", action="append", default=[], dest="pytest_args")
+    test_report.add_argument(
+        "--reports-dir",
+        default=str(Path("crewai_sdlc_poc") / "reports"),
+    )
     return parser
 
 
@@ -110,24 +144,87 @@ def main(
     args = build_parser().parse_args(argv)
     state_root = Path(args.state_root)
     command_runner = command_runner or run_allowlisted_command
+    invocation = list(argv) if argv is not None else sys.argv[1:]
+    invocation_text = " ".join(invocation)
+    started = time.perf_counter()
+    timestamp = utc_timestamp()
+    command_stdout = ""
+    command_stderr = ""
+    command_exit = 0
 
-    if args.command == "start":
-        workflow_id = create_workflow(state_root, args.objective).workflow_id
-        state = _execute(state_root, workflow_id, runner_factory, command_runner)
-    elif args.command == "resume":
-        state = _execute(state_root, args.workflow_id, runner_factory, command_runner)
-    elif args.command == "status":
-        state = load_state(workflow_file(state_root, args.workflow_id))
-    else:
-        try:
-            apply_approval(workflow_file(state_root, args.workflow_id), args.kind, args.action)
-        except (FileNotFoundError, ValueError) as exc:
-            print(f"approval rejected: {exc}", file=sys.stderr)
-            return 2
-        state = load_state(workflow_file(state_root, args.workflow_id))
+    try:
+        if args.command == "start":
+            workflow_id = create_workflow(state_root, args.objective).workflow_id
+            state = _execute(state_root, workflow_id, runner_factory, command_runner)
+        elif args.command == "resume":
+            state = _execute(state_root, args.workflow_id, runner_factory, command_runner)
+        elif args.command == "status":
+            state = load_state(workflow_file(state_root, args.workflow_id))
+        elif args.command == "test-report":
+            package_root = Path.cwd()
+            report = generate_test_report(
+                workflow_id=args.workflow_id,
+                package_root=package_root,
+                extra_pytest_args=args.pytest_args,
+            )
+            report_path = Path(args.reports_dir) / "test-report.json"
+            write_execution_report(report_path, report)
+            state = None
+            command_stdout = json.dumps(report, indent=2, default=str)
+            command_exit = 0 if report["passed"] else 1
+        else:
+            if args.command == "approve":
+                kind = args.kind
+                action = args.action
+            elif args.command == "reject":
+                kind = args.kind
+                action = "REJECT"
+            else:
+                kind = args.explicit_kind
+                action = "REJECT" if args.command.startswith("reject-") else "APPROVE"
 
-    print(json.dumps(_report(state), indent=2, default=str))
-    return 1 if state.status.value == "failed" else 0
+            try:
+                apply_approval(workflow_file(state_root, args.workflow_id), kind, action)
+            except (FileNotFoundError, ValueError) as exc:
+                command_stderr = f"approval rejected: {exc}"
+                command_exit = 2
+                print(command_stderr, file=sys.stderr)
+                state = None
+            else:
+                state = load_state(workflow_file(state_root, args.workflow_id))
+    except (FileNotFoundError, ValueError) as exc:
+        command_stderr = str(exc)
+        command_exit = 2
+        print(command_stderr, file=sys.stderr)
+        state = None
+
+    if args.command != "test-report" and state is not None:
+        command_stdout = json.dumps(_report(state), indent=2, default=str)
+        print(command_stdout)
+        if args.command not in {"approve", "reject"} and not args.command.startswith(
+            ("approve-", "reject-")
+        ):
+            command_exit = 1 if state.status.value == "failed" else 0
+        else:
+            command_exit = 0
+
+    reports_dir = Path.cwd() / "crewai_sdlc_poc" / "reports"
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    evidence = {
+        "command": [sys.argv[0], *invocation],
+        "argv": invocation_text,
+        "exit_code": command_exit,
+        "stdout": command_stdout,
+        "stderr": command_stderr,
+        "duration_seconds": round(time.perf_counter() - started, 6),
+        "timestamp": timestamp,
+    }
+    if args.command != "test-report":
+        write_execution_report(reports_dir / "cli-command-evidence.json", {"commands": [evidence]})
+
+    if args.command == "test-report":
+        print(command_stdout)
+    return command_exit
 
 
 if __name__ == "__main__":

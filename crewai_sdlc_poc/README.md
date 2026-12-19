@@ -36,23 +36,56 @@ validation, review, and human approval. Architecture and final approval are expl
 gates; a missing or rejected approval keeps the workflow from advancing.
 
 ## Approval
+Workflow state is persisted under `.sdlc-runs/<workflow-id>.json`.
 
-Architecture and final approval commands will be documented by later tasks:
-
-```text
---approve-architecture
---approve-final
---reject
+```bash
+python -m crewai_sdlc_poc.cli status --workflow-id <id>
+python -m crewai_sdlc_poc.cli approve --workflow-id <id> --kind architecture --action APPROVE
+python -m crewai_sdlc_poc.cli approve --workflow-id <id> --kind final --action APPROVE
+python -m crewai_sdlc_poc.cli reject --workflow-id <id> --kind architecture
+python -m crewai_sdlc_poc.cli reject --workflow-id <id> --kind final
+python -m crewai_sdlc_poc.cli resume --workflow-id <id>
+python -m crewai_sdlc_poc.cli approve-architecture --workflow-id <id>
+python -m crewai_sdlc_poc.cli approve-final --workflow-id <id>
+python -m crewai_sdlc_poc.cli reject-architecture --workflow-id <id>
+python -m crewai_sdlc_poc.cli reject-final --workflow-id <id>
 ```
 
-LLM-free and mocked workflows must not represent real agent or test results.
+All approval decisions are persisted atomically. Rejection marks the workflow failed;
+`resume` continues only when the persisted approval state permits it.
+
+## Test and execution reports
+
+Run the real local test and lint commands:
+
+```bash
+python -m crewai_sdlc_poc.cli test-report
+python -m crewai_sdlc_poc.cli test-report --workflow-id <id>
+```
+
+The report is written to `crewai_sdlc_poc/reports/test-report.json`. It records real
+exit codes, stdout, stderr, duration, and UTC timestamp for pytest, Ruff, and
+`compileall`. CLI invocations also append evidence to
+`crewai_sdlc_poc/reports/cli-command-evidence.json`.
+
+Mocked unit and flow tests use fake runners and commands. Their pass status does not
+represent real LLM, CrewAI, or external-service execution. Real CrewAI requires
+`LLM_PROVIDER`, `MODEL`, and the provider credential in `.env`, and is not claimed
+as executed unless a real kickoff command succeeds and is recorded.
 
 ## API
 
-Later tasks will generate the FastAPI Todo API in `generated_todo_app/`. The expected
-OpenAPI and documentation endpoints will be:
+Task implementation generates the FastAPI Todo API in `generated_todo_app/`. Start
+the generated API, then use:
 
 ```text
 /openapi.json
 /docs
+```
+
+Generated API setup from the POC root:
+
+```bash
+python -m uvicorn generated_todo_app.main:app --app-dir crewai_sdlc_poc/src --reload
+curl http://127.0.0.1:8000/openapi.json
 ```

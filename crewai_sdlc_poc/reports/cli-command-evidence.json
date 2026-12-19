@@ -1,0 +1,20 @@
+{
+  "commands": [
+    {
+      "command": [
+        "C:\\Users\\jeffl\\AppData\\Local\\Packages\\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\\LocalCache\\local-packages\\Python313\\site-packages\\pytest\\__main__.py",
+        "start",
+        "--objective",
+        "Build a Todo API",
+        "--state-root",
+        "D:\\dev\\crewai-demo\\.worktrees\\crewai-sdlc-poc\\.pytest-tmp\\test_cli_start_reports_archite0"
+      ],
+      "argv": "start --objective Build a Todo API --state-root D:\\dev\\crewai-demo\\.worktrees\\crewai-sdlc-poc\\.pytest-tmp\\test_cli_start_reports_archite0",
+      "exit_code": 0,
+      "stdout": "{\n  \"workflow_id\": \"0b1a5eea-8821-421e-bc0a-d623278ea3cb\",\n  \"stage\": \"architecture\",\n  \"status\": \"waiting_architecture_approval\",\n  \"requirements_approval\": \"approved\",\n  \"architecture_approval\": \"pending\",\n  \"final_approval\": \"pending\",\n  \"error\": null\n}",
+      "stderr": "",
+      "duration_seconds": 0.032597,
+      "timestamp": "2026-12-19T09:27:17.200353+00:00"
+    }
+  ]
+}
