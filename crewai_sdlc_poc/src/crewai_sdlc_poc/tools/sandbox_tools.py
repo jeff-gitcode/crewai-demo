@@ -1,5 +1,6 @@
 """Docker-first command sandbox with an explicit local POC opt-in."""
 
+import os
 import shutil
 import subprocess
 import time
@@ -19,6 +20,14 @@ class SandboxResult(BaseModel):
     duration: float
     timestamp: str
     timed_out: bool = False
+
+
+DEFAULT_VALIDATION_DOCKER_IMAGE = "crewai-sdlc-validation:local"
+
+
+def validation_docker_image() -> str:
+    configured = os.getenv("CREWAI_VALIDATION_DOCKER_IMAGE", "").strip()
+    return configured or DEFAULT_VALIDATION_DOCKER_IMAGE
 
 
 def _timestamp() -> str:
@@ -127,9 +136,11 @@ def run_in_sandbox(
     cwd: str | Path,
     timeout: float,
     workspace_root: str | Path,
-    docker_image: str = "python:3.13-slim",
+    docker_image: str | None = None,
 ) -> SandboxResult:
     """Run argv in Docker, or host only with the explicit POC opt-in."""
+    if docker_image is None:
+        docker_image = validation_docker_image()
     argv = _normalize_command(command)
     if not argv:
         return SandboxResult(

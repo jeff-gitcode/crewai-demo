@@ -1,0 +1,14 @@
+FROM python:3.13-slim
+
+WORKDIR /workspace
+ENV PYTHONPATH=/workspace/src
+
+RUN python -m pip install --no-cache-dir \
+    fastapi \
+    httpx \
+    pytest \
+    ruff \
+    uvicorn \
+    crewai==1.15.54
+
+RUN python -c "import fastapi, httpx, pytest, ruff, uvicorn, crewai"
