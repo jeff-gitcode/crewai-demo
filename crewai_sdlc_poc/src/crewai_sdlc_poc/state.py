@@ -51,6 +51,13 @@ class WorkflowState(BaseModel):
     def transition_status(self, status: WorkflowStatus | str) -> "WorkflowState":
         """Move to an explicit workflow status."""
         target = WorkflowStatus(status)
+
+        if target == WorkflowStatus.COMPLETED:
+            if self.stage != StageStatus.COMPLETED:
+                raise ValueError("completion requires the workflow to be on the completed stage")
+            if self.final_approval != ApprovalDecision.APPROVED:
+                raise ValueError("completion requires final approval")
+
         if target == self.status:
             return self
 
@@ -78,6 +85,7 @@ class WorkflowState(BaseModel):
                     WorkflowStatus.RUNNING,
                     WorkflowStatus.FAILED,
                     WorkflowStatus.COMPLETED,
+                    *waiting_statuses,
                 }
                 for waiting_status in waiting_statuses
             },
@@ -107,9 +115,11 @@ class WorkflowState(BaseModel):
         return self.transition_status(WorkflowStatus.COMPLETED)
 
     def mark_failed(self, details: Any = None) -> "WorkflowState":
+        """Transition to failed first so details remain atomic on rejection."""
+        self.transition_status(WorkflowStatus.FAILED)
         if details is not None:
             self.set_error(details)
-        return self.transition_status(WorkflowStatus.FAILED)
+        return self
 
     def advance_stage(self, stage: StageStatus | str) -> "WorkflowState":
         """Advance to a named workflow stage."""
@@ -124,9 +134,12 @@ class WorkflowState(BaseModel):
         ]
         if target not in stages:
             raise ValueError(f"invalid workflow stage: {stage}")
-        if stages.index(target) < stages.index(self.stage):
+        current_index = stages.index(self.stage)
+        target_index = stages.index(target)
+        if target_index != current_index + 1:
             raise ValueError(
-                f"invalid stage transition: {self.stage.value} -> {target.value}"
+                f"invalid stage transition: stages must advance by one adjacent stage "
+                f"({self.stage.value} -> {target.value})"
             )
         self.stage = target
         return self
@@ -137,6 +150,15 @@ class WorkflowState(BaseModel):
     def set_architecture_approval(
         self, decision: ApprovalDecision | str
     ) -> "WorkflowState":
+        if self.status == WorkflowStatus.COMPLETED or self.stage != StageStatus.ARCHITECTURE:
+            raise ValueError("architecture approval requires the architecture stage")
+        if self.status not in {
+            WorkflowStatus.WAITING_APPROVAL,
+            WorkflowStatus.WAITING_ARCHITECTURE_APPROVAL,
+        }:
+            raise ValueError("architecture approval requires a matching waiting status")
+        if self.requirements_approval != ApprovalDecision.APPROVED:
+            raise ValueError("architecture approval requires approved requirements")
         self.architecture_approval = ApprovalDecision(decision)
         return self
 
@@ -147,6 +169,15 @@ class WorkflowState(BaseModel):
         return self.set_architecture_approval(ApprovalDecision.REJECTED)
 
     def set_final_approval(self, decision: ApprovalDecision | str) -> "WorkflowState":
+        if self.status == WorkflowStatus.COMPLETED or self.stage != StageStatus.REVIEW:
+            raise ValueError("final approval requires the review stage")
+        if self.status not in {
+            WorkflowStatus.WAITING_APPROVAL,
+            WorkflowStatus.WAITING_FINAL_APPROVAL,
+        }:
+            raise ValueError("final approval requires a matching waiting status")
+        if self.architecture_approval != ApprovalDecision.APPROVED:
+            raise ValueError("final approval requires approved architecture")
         self.final_approval = ApprovalDecision(decision)
         return self
 
@@ -159,6 +190,10 @@ class WorkflowState(BaseModel):
     def set_requirements_approval(
         self, decision: ApprovalDecision | str
     ) -> "WorkflowState":
+        if self.status == WorkflowStatus.COMPLETED or self.stage != StageStatus.REQUIREMENTS:
+            raise ValueError("requirements approval requires the requirements stage")
+        if self.status not in {WorkflowStatus.PENDING, WorkflowStatus.WAITING_APPROVAL}:
+            raise ValueError("requirements approval requires a matching waiting status")
         self.requirements_approval = ApprovalDecision(decision)
         return self
 
