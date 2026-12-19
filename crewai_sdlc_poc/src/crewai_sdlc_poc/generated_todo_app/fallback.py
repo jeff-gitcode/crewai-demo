@@ -9,6 +9,32 @@ from pydantic import BaseModel, ConfigDict, Field
 
 KNOWN_VALID_TODO_TITLE = "generated fallback todo"
 
+PROVIDER_CREDENTIAL_ENV_VARS = (
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GOOGLE_API_KEY",
+    "GEMINI_API_KEY",
+    "AZURE_OPENAI_API_KEY",
+    "GROQ_API_KEY",
+    "MISTRAL_API_KEY",
+)
+
+
+def provider_credentials_configured(environ=None) -> bool:
+    """Return True only when at least one supported provider credential is non-empty."""
+    if environ is None:
+        environ = getenv
+    if callable(environ):
+        return any(bool(environ(name)) for name in PROVIDER_CREDENTIAL_ENV_VARS)
+    return any(bool(environ.get(name, "").strip()) for name in PROVIDER_CREDENTIAL_ENV_VARS)
+
+
+def select_todo_app(llm_app_factory=None, environ=None):
+    """Select the deterministic fallback without credentials; optionally use an LLM factory."""
+    if provider_credentials_configured(environ) and llm_app_factory is not None:
+        return llm_app_factory()
+    return create_fallback_app()
+
 
 class TodoCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")

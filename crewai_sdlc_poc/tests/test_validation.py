@@ -1,7 +1,14 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from crewai_sdlc_poc.generated_todo_app.fallback import (
+    PROVIDER_CREDENTIAL_ENV_VARS,
+    provider_credentials_configured,
+    select_todo_app,
+)
 from crewai_sdlc_poc.generated_todo_app.main import app, create_app
+from crewai_sdlc_poc.policies.retry_policy import decide_repair
+from crewai_sdlc_poc.tools.sandbox_tools import SandboxResult
 
 
 @pytest.fixture
@@ -65,3 +72,68 @@ def test_lifespan_failure_is_controlled(monkeypatch):
         TestClient(startup_app),
     ):
         pass
+
+
+def test_task7_repair_success_on_attempt_two():
+    failed_validation = SandboxResult(
+        exit_code=1,
+        stdout="1 failed",
+        stderr="AssertionError: POST /todos expected 201",
+        duration=0.1,
+        timestamp="2026-12-19T20:03:40+11:00",
+    )
+
+    first = decide_repair(failed_validation, retry_count=0)
+    repaired = decide_repair(
+        SandboxResult(
+            exit_code=0,
+            stdout="17 passed",
+            stderr="",
+            duration=0.1,
+            timestamp="2026-12-19T20:03:41+11:00",
+        ),
+        retry_count=1,
+    )
+
+    assert first.action == "repair"
+    assert "POST /todos expected 201" in first.evidence
+    assert repaired.action == "complete"
+    assert repaired.retry_count == 1
+
+
+def test_task7_repair_exhaustion_preserves_evidence():
+    final_failure = SandboxResult(
+        exit_code=1,
+        stdout="pytest: 1 failed",
+        stderr="AssertionError: Todo not found",
+        duration=0.1,
+        timestamp="2026-12-19T20:03:42+11:00",
+    )
+
+    escalated = decide_repair(final_failure, retry_count=3)
+
+    assert escalated.action == "escalate"
+    assert escalated.retry_count == 3
+    assert "pytest: 1 failed" in escalated.evidence
+    assert "AssertionError: Todo not found" in escalated.evidence
+
+
+def test_task7_selects_fallback_when_provider_credentials_are_absent(monkeypatch):
+    for variable in PROVIDER_CREDENTIAL_ENV_VARS:
+        monkeypatch.delenv(variable, raising=False)
+
+    selected = select_todo_app()
+
+    assert provider_credentials_configured() is False
+    assert selected.title == "Generated Todo API"
+    with TestClient(selected) as client:
+        assert client.get("/todos").status_code == 200
+
+
+def test_task7_configured_credentials_use_deterministic_llm_factory(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only-key")
+
+    selected_by_llm = select_todo_app(llm_app_factory=lambda: {"mode": "llm-configured"})
+
+    assert provider_credentials_configured() is True
+    assert selected_by_llm == {"mode": "llm-configured"}
