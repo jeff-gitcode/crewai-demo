@@ -9,7 +9,7 @@ from crewai_sdlc_poc.policies.review_policy import (
     classify_finding_severity,
     decide_review,
 )
-from crewai_sdlc_poc.tasks import ReviewFinding
+from crewai_sdlc_poc.tasks import ReviewFinding, ReviewOutput
 from crewai_sdlc_poc.tools.sandbox_tools import SandboxResult
 
 
@@ -55,6 +55,21 @@ def test_blocking_review_rejection():
     assert isinstance(decision, ReviewDecision)
     assert classify_finding_severity(finding) == "blocking"
     assert classify_finding_severity({"severity": "critical", "location": "main.py"}) == "blocking"
+
+
+def test_critical_only_review_output_is_blocking():
+    output = ReviewOutput(
+        summary="critical review",
+        findings=[
+            ReviewFinding(
+                severity="critical",
+                location="main.py",
+                description="remote code execution",
+            )
+        ],
+    )
+
+    assert output.has_blocking_findings is True
 
 
 def test_escalation_when_review_remains_unresolved():

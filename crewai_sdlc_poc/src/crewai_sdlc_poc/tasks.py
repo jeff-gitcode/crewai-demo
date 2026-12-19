@@ -14,6 +14,7 @@ from crewai import Crew, Process, Task
 from pydantic import BaseModel, Field
 
 from crewai_sdlc_poc.agents import AgentRoster
+from crewai_sdlc_poc.policies.review_policy import blocking_findings
 
 
 class SourceFile(BaseModel):
@@ -69,7 +70,7 @@ class ReviewOutput(BaseModel):
 
     @property
     def has_blocking_findings(self) -> bool:
-        return any(finding.severity == "blocking" for finding in self.findings)
+        return bool(blocking_findings(self.findings))
 
 
 @dataclass(frozen=True)
