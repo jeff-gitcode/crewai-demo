@@ -72,6 +72,24 @@ def write_execution_report(path: str | Path, report: dict[str, object]) -> Path:
     return write_json_report(path, report)
 
 
+def append_command_evidence(path: str | Path, evidence: dict[str, object]) -> Path:
+    """Append one real CLI command record while preserving prior history."""
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    existing: dict[str, object] = {"commands": []}
+    if destination.exists():
+        try:
+            loaded = json.loads(destination.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict) and isinstance(loaded.get("commands"), list):
+                existing = loaded
+        except (json.JSONDecodeError, OSError):
+            pass
+    commands = existing.setdefault("commands", [])
+    if isinstance(commands, list):
+        commands.append(evidence)
+    return write_json_report(destination, existing)
+
+
 def generate_workflow_coverage() -> dict[str, object]:
     """Describe workflow and test coverage without overstating CrewAI execution."""
     stages = [

@@ -34,9 +34,11 @@ Do not commit `.env` or real credentials.
 The workflow progresses from requirements and architecture through implementation,
 validation, review, and human approval. Architecture and final approval are explicit
 gates; a missing or rejected approval keeps the workflow from advancing.
+`start --objective` creates the workflow and immediately runs the requirements stage;
+there is no separate requirements CLI subcommand.
 
 ## Approval
-Workflow state is persisted under `.sdlc-runs/<workflow-id>.json`.
+Workflow state is persisted under `.sdlc-runs/<workflow-id>/workflow.json`.
 
 ```bash
 python -m crewai_sdlc_poc.cli status --workflow-id <id>
@@ -86,6 +88,6 @@ the generated API, then use:
 Generated API setup from the POC root:
 
 ```bash
-python -m uvicorn generated_todo_app.main:app --app-dir crewai_sdlc_poc/src --reload
+python -m uvicorn crewai_sdlc_poc.generated_todo_app.main:app --app-dir crewai_sdlc_poc/src --reload
 curl http://127.0.0.1:8000/openapi.json
 ```

@@ -1,4 +1,7 @@
 
+import subprocess
+import sys
+
 from crewai_sdlc_poc.cli import build_parser, main
 from crewai_sdlc_poc.flows.sdlc_flow import create_workflow
 from crewai_sdlc_poc.state import (
@@ -19,6 +22,87 @@ def test_help_lists_required_commands(capsys):
     except SystemExit as exc:
         assert exc.code == 0
     assert "test-report" in capsys.readouterr().out
+
+
+def test_explicit_approval_choices_are_required():
+    parser = build_parser()
+
+    try:
+        parser.parse_args(["approve", "--workflow-id", "wf", "--kind", "architecture"])
+    except SystemExit as exc:
+        assert exc.code == 2
+    else:
+        raise AssertionError("approve --action must be required")
+
+    try:
+        parser.parse_args(["reject", "--workflow-id", "wf"])
+    except SystemExit as exc:
+        assert exc.code == 2
+    else:
+        raise AssertionError("reject --kind must be required")
+
+
+def test_in_process_main_does_not_rewrite_cli_evidence(tmp_path):
+    evidence = tmp_path / "cli-command-evidence.json"
+
+    assert main(
+        [
+            "status",
+            "--workflow-id",
+            "missing",
+            "--state-root",
+            str(tmp_path),
+            "--reports-dir",
+            str(tmp_path),
+        ]
+    ) == 2
+    assert not evidence.exists()
+
+
+def test_real_subprocess_appends_cli_evidence(tmp_path):
+    first = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "crewai_sdlc_poc.cli",
+            "status",
+            "--workflow-id",
+            "missing-one",
+            "--state-root",
+            str(tmp_path),
+            "--reports-dir",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    second = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "crewai_sdlc_poc.cli",
+            "status",
+            "--workflow-id",
+            "missing-two",
+            "--state-root",
+            str(tmp_path),
+            "--reports-dir",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    evidence_path = tmp_path / "cli-command-evidence.json"
+    assert first.returncode == 2
+    assert second.returncode == 2
+    import json
+
+    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+    assert len(evidence["commands"]) == 2
+    assert evidence["commands"][0]["executable"] == sys.executable
 
 
 def test_status_and_explicit_approval_commands(tmp_path):

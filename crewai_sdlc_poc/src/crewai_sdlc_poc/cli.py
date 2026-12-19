@@ -17,6 +17,7 @@ from crewai_sdlc_poc.flows.sdlc_flow import (
     workflow_file,
 )
 from crewai_sdlc_poc.reporting import (
+    append_command_evidence,
     generate_test_report,
     utc_timestamp,
     write_execution_report,
@@ -101,12 +102,12 @@ def build_parser() -> argparse.ArgumentParser:
     approve = subcommands.add_parser("approve", help="record an architecture or final decision")
     approve.add_argument("--workflow-id", required=True)
     approve.add_argument("--kind", required=True, choices=["architecture", "final"])
-    approve.add_argument("--action", choices=["APPROVE", "REJECT"], default="APPROVE")
+    approve.add_argument("--action", required=True, choices=["APPROVE", "REJECT"])
     approve.add_argument("--state-root", default=str(DEFAULT_STATE_ROOT))
 
     reject = subcommands.add_parser("reject", help="reject an architecture or final approval")
     reject.add_argument("--workflow-id", required=True)
-    reject.add_argument("--kind", choices=["architecture", "final"], default="architecture")
+    reject.add_argument("--kind", required=True, choices=["architecture", "final"])
     reject.add_argument("--state-root", default=str(DEFAULT_STATE_ROOT))
 
     for name, kind in (
@@ -131,6 +132,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--reports-dir",
         default=str(Path("crewai_sdlc_poc") / "reports"),
     )
+    for command in subcommands.choices.values():
+        if command is not test_report:
+            command.add_argument(
+                "--reports-dir",
+                default=str(Path("crewai_sdlc_poc") / "reports"),
+            )
     return parser
 
 
@@ -139,6 +146,7 @@ def main(
     *,
     runner_factory: Callable[[], StageRunner] | None = None,
     command_runner: Callable[..., object] | None = None,
+    write_evidence: bool = False,
 ) -> int:
     os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
     args = build_parser().parse_args(argv)
@@ -208,19 +216,22 @@ def main(
         else:
             command_exit = 0
 
-    reports_dir = Path.cwd() / "crewai_sdlc_poc" / "reports"
-    reports_dir.mkdir(parents=True, exist_ok=True)
     evidence = {
-        "command": [sys.argv[0], *invocation],
-        "argv": invocation_text,
+        "command": [sys.executable, *invocation],
+        "executable": sys.executable,
+        "argv": [sys.executable, *invocation],
+        "invocation": invocation_text,
         "exit_code": command_exit,
         "stdout": command_stdout,
         "stderr": command_stderr,
         "duration_seconds": round(time.perf_counter() - started, 6),
         "timestamp": timestamp,
     }
-    if args.command != "test-report":
-        write_execution_report(reports_dir / "cli-command-evidence.json", {"commands": [evidence]})
+    if write_evidence:
+        append_command_evidence(
+            Path(args.reports_dir) / "cli-command-evidence.json",
+            evidence,
+        )
 
     if args.command == "test-report":
         print(command_stdout)
@@ -228,4 +239,4 @@ def main(
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(write_evidence=True))
