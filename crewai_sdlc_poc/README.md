@@ -84,16 +84,19 @@ cd crewai_sdlc_poc
 powershell -ExecutionPolicy Bypass -File build-validation-image.ps1
 ```
 
-Run validation inside the image:
+Run validation inside the image (PowerShell; use `$PWD` on Windows, `$(pwd)` on Linux):
 
-```bash
-docker run --rm -v %CD%:/workspace -w /workspace crewai-sdlc-validation:local `
-  python -m pytest -q tests
-docker run --rm -v %CD%:/workspace -w /workspace crewai-sdlc-validation:local `
-  ruff check src tests
-docker run --rm -v %CD%:/workspace -w /workspace crewai-sdlc-validation:local `
+```powershell
+docker run --rm -v "${PWD}:/workspace" -w /workspace crewai-sdlc-validation:local `
+  python -m pytest -q --basetemp=.pytest-tmp-docker tests
+docker run --rm -v "${PWD}:/workspace" -w /workspace crewai-sdlc-validation:local `
+  ruff check --ignore EXE002 src tests
+docker run --rm -v "${PWD}:/workspace" -w /workspace crewai-sdlc-validation:local `
   python -m compileall -q src tests
 ```
+
+`EXE002` is ignored because Windows bind-mounted generated files have no Linux
+executable semantics. Set `CREWAI_VALIDATION_DOCKER_IMAGE` to use a different image.
 
 Mocked unit and flow tests use fake runners and commands. Their pass status does not
 represent real LLM, CrewAI, or external-service execution. Real CrewAI requires
@@ -116,15 +119,17 @@ skips and the POC remains BLOCKED for real LLM evidence.
 
 ## Verification status and known limitations
 
-See `docs/execution-report.md` for the Task 9 evidence. Summary: the full pytest suite,
-Ruff, `compileall`, the generated API OpenAPI smoke check, and real CrewAI object
-construction pass, but the POC is **not marked complete**.
+See `docs/execution-report.md` for the fresh closeout evidence. Summary: the host and
+Docker suites (197 passed, 1 skipped), Ruff, `compileall`, the API smoke check, and real
+CrewAI object construction pass, but the POC is **not marked complete**.
 
 - A real LLM kickoff has not run: no provider credential was available. Structured
-  outputs and tool use against a real model are untested.
-- The default Docker sandbox image (`python:3.13-slim`) does not include `ruff`,
-  `pytest`, or `fastapi` and runs with networking disabled, so Docker-backed lint and
-  test validation currently returns exit code 127 (`TOOL_FAILURE`).
+  outputs and tool use against a real model are untested. The opt-in live test skips
+  without `CREWAI_LIVE_TEST=true`, `MODEL`, and a provider credential.
+- Docker validation passes when `CREWAI_VALIDATION_DOCKER_IMAGE` points at the image
+  built by `build-validation-image.ps1` (default: `crewai-sdlc-validation:local`).
+  The bare `python:3.13-slim` sandbox still lacks Ruff/pytest/FastAPI; Docker 125/126/127
+  failures are recorded as `TOOL_FAILURE` and bypass repair.
 - `ALLOW_HOST_SANDBOX_TESTS=true` only enables host execution when Docker is
   unavailable; it does not override a working Docker daemon.
 - `generated_todo_app/` is a deterministic fallback implementation. It is not produced

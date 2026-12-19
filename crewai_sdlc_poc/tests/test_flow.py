@@ -107,6 +107,7 @@ class FakeRunner:
     def __init__(self, reviews=None, design=None, requirements=None):
         self.calls: list[str] = []
         self.evidence: list[str] = []
+        self.design_requirements: list[str] = []
         self.reviews = list(reviews) if reviews else [_review()]
         self._design = design
         self._requirements = requirements
@@ -118,6 +119,7 @@ class FakeRunner:
 
     def design(self, objective, requirements):
         self.calls.append("design")
+        self.design_requirements.append(requirements)
         assert "GET /todos returns 200" in requirements
         return self._design or _design()
 
@@ -581,18 +583,22 @@ def test_architecture_without_404_for_item_route_fails_validation(tmp_path):
     assert "implementation" not in runner.calls
 
 
-def test_architecture_rejection_fails_without_implementation(tmp_path):
+def test_architecture_rejection_returns_to_revision_with_feedback(tmp_path):
     runner = FakeRunner()
     workflow_id = _pause_at_architecture(tmp_path, runner, FakeCommands())
 
     _approve(tmp_path, workflow_id, "architecture", "REJECT")
-    rejected = run_workflow(tmp_path, workflow_id, runner, command_runner=FakeCommands())
-
-    assert rejected.status == WorkflowStatus.WAITING_ARCHITECTURE_APPROVAL
-    assert rejected.architecture_approval == ApprovalDecision.REJECTED
+    rejected = load_state(workflow_file(tmp_path, workflow_id))
     assert rejected.error_details["revision_required"] is True
-    assert rejected.architecture_approval == ApprovalDecision.REJECTED
+    assert rejected.error_details["feedback"] == "Revise the architecture."
+
+    revised = run_workflow(tmp_path, workflow_id, runner, command_runner=FakeCommands())
+
+    assert revised.status == WorkflowStatus.WAITING_ARCHITECTURE_APPROVAL
+    assert revised.architecture_approval == ApprovalDecision.REJECTED
+    assert "revision_required" not in revised.error_details
     assert runner.calls == ["requirements", "design", "design"]
+    assert "Revise the architecture." in runner.design_requirements[-1]
 
 
 def test_failing_test_is_repaired_with_real_stderr_evidence(tmp_path):
@@ -650,7 +656,7 @@ def test_unresolved_blocking_review_escalates_after_repair_limit(tmp_path):
     assert "unsafe input" in escalated.error_details["evidence"]
 
 
-def test_final_rejection_fails_without_completion(tmp_path):
+def test_final_rejection_returns_to_review_without_completion(tmp_path):
     runner = FakeRunner()
     commands = FakeCommands()
     workflow_id = _pause_at_final(tmp_path, runner, commands)
@@ -660,14 +666,28 @@ def test_final_rejection_fails_without_completion(tmp_path):
 
     assert rejected.status == WorkflowStatus.WAITING_FINAL_APPROVAL
     assert rejected.final_approval == ApprovalDecision.REJECTED
-    assert rejected.error_details["revision_required"] is True
-    assert rejected.final_approval == ApprovalDecision.REJECTED
+    assert "revision_required" not in rejected.error_details
     assert rejected.stage != StageStatus.COMPLETED
 
 
-def test_sandbox_tool_failure_stops_without_repair(tmp_path):
+def test_final_rejection_feedback_reaches_repair(tmp_path):
+    runner = FakeRunner(reviews=[_review(), _review(blocking=True), _review()])
+    commands = FakeCommands()
+    workflow_id = _pause_at_final(tmp_path, runner, commands)
+
+    _approve(tmp_path, workflow_id, "final", "REJECT")
+    revised = run_workflow(tmp_path, workflow_id, runner, command_runner=commands)
+
+    assert revised.status == WorkflowStatus.WAITING_FINAL_APPROVAL
+    assert "revision_required" not in revised.error_details
+    assert runner.calls.count("repair") == 1
+    assert "Revise the architecture." in runner.evidence[0]
+
+
+@pytest.mark.parametrize("exit_code", [125, 126, 127])
+def test_sandbox_tool_failure_stops_without_repair(tmp_path, exit_code):
     runner = FakeRunner()
-    commands = FakeCommands(syntax=[_result(126, stderr="sandbox unavailable")])
+    commands = FakeCommands(syntax=[_result(exit_code, stderr="sandbox unavailable")])
     workflow_id = _pause_at_architecture(tmp_path, runner, commands)
     _approve(tmp_path, workflow_id, "architecture")
 
@@ -675,6 +695,7 @@ def test_sandbox_tool_failure_stops_without_repair(tmp_path):
 
     assert failed.status == WorkflowStatus.FAILED
     assert failed.error_details["status"] == "TOOL_FAILURE"
+    assert failed.error_details["exit_code"] == exit_code
     assert "sandbox unavailable" in failed.error_details["stderr"]
     assert "repair" not in runner.calls
 

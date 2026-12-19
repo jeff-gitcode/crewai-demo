@@ -44,7 +44,7 @@ TOOL_FAILURE_STATUS = "TOOL_FAILURE"
 _SYNTAX_CHECK = ("syntax", ["python", "-m", "compileall", "-q", "."], 120.0)
 _VALIDATION_CHECKS = (
     _SYNTAX_CHECK,
-    ("lint", ["ruff", "check", "--ignore", "EXE002", "."], 120.0),
+    ("lint", ["ruff", "check", "--extend-ignore", "EXE002", "."], 120.0),
     ("tests", ["pytest", "-q"], 300.0),
 )
 READINESS_TEST_FILE = "test_readiness.py"
@@ -163,6 +163,14 @@ def render_design(output: DesignOutput) -> str:
     )
 
 
+def with_revision_feedback(evidence: str, feedback: str) -> str:
+    """Append queued rejection feedback to the inputs of a revision kickoff."""
+    feedback = feedback.strip()
+    if not feedback:
+        return evidence
+    return f"{evidence}\n\n## Revision feedback\n{feedback}".strip()
+
+
 def completion_gaps(state: WorkflowState) -> list[str]:
     """Return every unmet completion condition; an empty list means completion is allowed."""
     gaps = []
@@ -269,7 +277,9 @@ class SDLCFlow(Flow[SDLCFlowState]):
         with self._guard("architecture"):
             self.state.transition_status(WorkflowStatus.RUNNING)
             objective = self._read_artifact("objective")
-            requirements = self._read_artifact("requirements")
+            requirements = with_revision_feedback(
+                self._read_artifact("requirements"), self._take_revision_feedback()
+            )
             output = self.runner.design(objective=objective, requirements=requirements)
             problems = validate_design(output)
             if problems:
@@ -326,6 +336,7 @@ class SDLCFlow(Flow[SDLCFlowState]):
         """Validate, repair within the attempt budget, and review until the gates pass."""
         with self._guard("remediation"):
             self.state.transition_status(WorkflowStatus.RUNNING)
+            revision_feedback = self._take_revision_feedback()
             while True:
                 validation = self._validate()
                 if validation.tool_failure is not None:
@@ -333,18 +344,23 @@ class SDLCFlow(Flow[SDLCFlowState]):
                     return
                 if not validation.passed:
                     if not self._can_repair():
-                        self._escalate("validation", validation.evidence)
+                        self._escalate(
+                            "validation",
+                            with_revision_feedback(validation.evidence, revision_feedback),
+                        )
                         return
-                    self._repair(validation.evidence)
+                    self._repair(with_revision_feedback(validation.evidence, revision_feedback))
                     continue
 
                 blocking_evidence = self._review()
                 if blocking_evidence is None:
                     return
                 if not self._can_repair():
-                    self._escalate("review", blocking_evidence)
+                    self._escalate(
+                        "review", with_revision_feedback(blocking_evidence, revision_feedback)
+                    )
                     return
-                self._repair(blocking_evidence)
+                self._repair(with_revision_feedback(blocking_evidence, revision_feedback))
 
     @router(remediation_stage)
     def gate_remediation(self) -> str:
@@ -420,6 +436,18 @@ class SDLCFlow(Flow[SDLCFlowState]):
         if not blocking:
             return None
         return review_evidence(blocking)
+
+    def _take_revision_feedback(self) -> str:
+        """Consume queued rejection feedback so the next revision kickoff can use it."""
+        details = self.state.error_details
+        if not isinstance(details, dict) or not details.get("revision_required"):
+            return ""
+        feedback = str(details.get("feedback", "")).strip()
+        details.pop("revision_required", None)
+        details.pop("feedback", None)
+        self.state.error_details = details
+        self._persist()
+        return feedback
 
     def _repair(self, evidence: str) -> None:
         self.state.increment_retry()

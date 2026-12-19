@@ -179,7 +179,16 @@ def generate_test_report(
     commands = [
         execute_command(pytest_command, cwd=root),
         execute_command(
-            ["python", "-m", "ruff", "check", "--ignore", "EXE002", ruff_src, ruff_tests],
+            [
+                "python",
+                "-m",
+                "ruff",
+                "check",
+                "--extend-ignore",
+                "EXE002",
+                ruff_src,
+                ruff_tests,
+            ],
             cwd=root,
         ),
         execute_command(["python", "-m", "compileall", "-q", compile_src, compile_tests], cwd=root),

@@ -22,14 +22,9 @@ from crewai_sdlc_poc.reporting import (
     utc_timestamp,
     write_execution_report,
 )
-from crewai_sdlc_poc.state import (
-    ApprovalDecision,
-    StageStatus,
-    WorkflowState,
-    WorkflowStatus,
-)
+from crewai_sdlc_poc.state import WorkflowState
 from crewai_sdlc_poc.storage import load_state, save_state
-from crewai_sdlc_poc.tools import apply_approval
+from crewai_sdlc_poc.tools import apply_approval, apply_rejection
 from crewai_sdlc_poc.tools.command_tools import run_allowlisted_command
 from crewai_sdlc_poc.tracing import (
     LangfuseConfig,
@@ -49,42 +44,8 @@ def apply_architecture_rejection(
     *,
     final: bool = False,
 ) -> WorkflowState:
-    """Requeue a rejected architecture/final gate for revision."""
-    feedback = feedback.strip()
-    if not feedback:
-        raise ValueError("rejection feedback is required")
-
-    state.error_details = {
-        "revision_required": True,
-        "feedback": feedback,
-    }
-
-    if final:
-        if state.stage != StageStatus.REVIEW:
-            raise ValueError("final rejection requires the review stage")
-        if state.status != WorkflowStatus.WAITING_FINAL_APPROVAL:
-            raise ValueError("final rejection requires a matching waiting status")
-        state.final_approval = ApprovalDecision.REJECTED
-        state.transition_status(WorkflowStatus.RUNNING)
-        state.error_details = {
-            "revision_required": True,
-            "gate": "final",
-            "feedback": feedback,
-        }
-        return state
-
-    if state.stage != StageStatus.ARCHITECTURE:
-        raise ValueError("architecture rejection requires the architecture stage")
-    if state.status != WorkflowStatus.WAITING_ARCHITECTURE_APPROVAL:
-        raise ValueError("architecture rejection requires a matching waiting status")
-    state.architecture_approval = ApprovalDecision.REJECTED
-    state.transition_status(WorkflowStatus.RUNNING)
-    state.error_details = {
-        "revision_required": True,
-        "gate": "architecture",
-        "feedback": feedback,
-    }
-    return state
+    """Requeue a rejected architecture/final gate for revision via the shared validator."""
+    return apply_rejection(state, feedback, final=final)
 
 
 def trace_cli_kickoff(config: LangfuseConfig, workflow_id: str, kickoff: Callable[[], T]) -> T:
@@ -171,6 +132,7 @@ def build_parser() -> argparse.ArgumentParser:
     approve.add_argument("--workflow-id", required=True)
     approve.add_argument("--kind", required=True, choices=["architecture", "final"])
     approve.add_argument("--action", required=True, choices=["APPROVE", "REJECT"])
+    approve.add_argument("--feedback", default="Rejected; revision required.")
     approve.add_argument("--state-root", default=str(DEFAULT_STATE_ROOT))
 
     reject = subcommands.add_parser("reject", help="reject an architecture or final approval")
@@ -260,7 +222,15 @@ def main(
                 kind = args.kind
                 action = args.action
                 try:
-                    apply_approval(workflow_file(state_root, args.workflow_id), kind, action)
+                    if action == "REJECT":
+                        state = apply_architecture_rejection(
+                            load_state(workflow_file(state_root, args.workflow_id)),
+                            getattr(args, "feedback", "Rejected; revision required."),
+                            final=(kind == "final"),
+                        )
+                        save_state(state, workflow_file(state_root, args.workflow_id))
+                    else:
+                        apply_approval(workflow_file(state_root, args.workflow_id), kind, action)
                 except (FileNotFoundError, ValueError) as exc:
                     command_stderr = f"approval rejected: {exc}"
                     command_exit = 2

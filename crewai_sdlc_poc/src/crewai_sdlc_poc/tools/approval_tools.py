@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from ..state import ApprovalDecision, WorkflowState, WorkflowStatus
+from ..state import ApprovalDecision, StageStatus, WorkflowState, WorkflowStatus
 from ..storage import load_state, save_state
 
 
@@ -28,17 +28,58 @@ def _normalize_action(action: str) -> str:
     return normalized
 
 
+def apply_rejection(
+    state: WorkflowState,
+    feedback: str,
+    *,
+    final: bool,
+) -> WorkflowState:
+    """The single validated entry point for rejecting an architecture or final gate.
+
+    A rejection never completes or advances the workflow. It records the user's
+    feedback, marks the decision REJECTED, and requeues the gate for revision.
+    """
+    feedback = str(feedback or "").strip()
+    if not feedback:
+        raise ValueError("rejection feedback is required")
+
+    if final:
+        if state.stage != StageStatus.REVIEW:
+            raise ValueError("final rejection requires the review stage")
+        if state.status != WorkflowStatus.WAITING_FINAL_APPROVAL:
+            raise ValueError("final rejection requires a matching waiting status")
+        state.final_approval = ApprovalDecision.REJECTED
+        gate = "final"
+    else:
+        if state.stage != StageStatus.ARCHITECTURE:
+            raise ValueError("architecture rejection requires the architecture stage")
+        if state.status != WorkflowStatus.WAITING_ARCHITECTURE_APPROVAL:
+            raise ValueError("architecture rejection requires a matching waiting status")
+        state.architecture_approval = ApprovalDecision.REJECTED
+        gate = "architecture"
+
+    state.transition_status(WorkflowStatus.RUNNING)
+    state.error_details = {
+        "revision_required": True,
+        "gate": gate,
+        "feedback": feedback,
+    }
+    return state
+
+
 def apply_approval(
     state: WorkflowState | str | Path,
     approval_type: str = "architecture",
     action: str = "APPROVE",
     state_path: str | Path | None = None,
+    feedback: str = "Rejected; revision required.",
     **kwargs,
 ) -> WorkflowState:
     """Apply one explicit approval action and atomically persist workflow state."""
     kind = kwargs.pop("kind", kwargs.pop("approval_kind", approval_type))
     decision = kwargs.pop("decision", kwargs.pop("approval_action", action))
     destination = kwargs.pop("path", kwargs.pop("persistence_path", state_path))
+    feedback = kwargs.pop("rejection_feedback", feedback)
     if kwargs:
         unexpected = next(iter(kwargs))
         raise TypeError(f"unexpected keyword argument: {unexpected}")
@@ -68,28 +109,12 @@ def apply_approval(
         else ApprovalDecision.REJECTED
     )
 
-    if normalized_kind == "architecture":
-        if normalized_action == "REJECT":
-            state.error_details = {
-                "revision_required": True,
-                "gate": "architecture",
-                "feedback": "Rejected; revision required.",
-            }
-            state.architecture_approval = ApprovalDecision.REJECTED
-            state.transition_status(WorkflowStatus.RUNNING)
-        else:
-            state.set_architecture_approval(approval_decision)
+    if normalized_action == "REJECT":
+        apply_rejection(state, feedback, final=(normalized_kind == "final"))
+    elif normalized_kind == "architecture":
+        state.set_architecture_approval(approval_decision)
     else:
-        if normalized_action == "REJECT":
-            state.error_details = {
-                "revision_required": True,
-                "gate": "final",
-                "feedback": "Rejected; revision required.",
-            }
-            state.final_approval = ApprovalDecision.REJECTED
-            state.transition_status(WorkflowStatus.RUNNING)
-        else:
-            state.set_final_approval(approval_decision)
+        state.set_final_approval(approval_decision)
 
     if destination is not None:
         save_state(state, Path(destination))

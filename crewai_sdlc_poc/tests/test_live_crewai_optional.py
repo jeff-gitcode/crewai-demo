@@ -13,6 +13,7 @@ def test_live_crewai_config_requires_explicit_opt_in(monkeypatch):
 
 def test_live_crewai_config_requires_provider_credentials(monkeypatch):
     monkeypatch.setenv("CREWAI_LIVE_TEST", "true")
+    monkeypatch.setenv("MODEL", "openai/gpt-4o-mini")
     for name in (
         "OPENAI_API_KEY",
         "ANTHROPIC_API_KEY",
@@ -24,6 +25,13 @@ def test_live_crewai_config_requires_provider_credentials(monkeypatch):
     ):
         monkeypatch.delenv(name, raising=False)
     assert live_crewai_configured(environ=os.environ) is False
+
+
+def test_live_crewai_config_accepts_opt_in_with_provider_credential(monkeypatch):
+    monkeypatch.setenv("CREWAI_LIVE_TEST", "true")
+    monkeypatch.setenv("MODEL", "openai/gpt-4o-mini")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    assert live_crewai_configured(environ=os.environ) is True
 
 
 @pytest.mark.live_crewai

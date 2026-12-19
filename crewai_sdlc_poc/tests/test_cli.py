@@ -187,3 +187,71 @@ def test_reject_command_persists_rejected_state(tmp_path):
             str(tmp_path),
         ]
     ) == 0
+
+
+def _architecture_waiting_state(tmp_path):
+    from crewai_sdlc_poc.flows.sdlc_flow import workflow_file
+    from crewai_sdlc_poc.storage import save_state
+
+    state = create_workflow(tmp_path, "Build a Todo API")
+    state.requirements_approval = ApprovalDecision.APPROVED
+    state.stage = StageStatus.ARCHITECTURE
+    state.status = WorkflowStatus.WAITING_ARCHITECTURE_APPROVAL
+    save_state(state, workflow_file(tmp_path, state.workflow_id))
+    return state.workflow_id, workflow_file(tmp_path, state.workflow_id)
+
+
+def test_approve_reject_uses_validated_revision_path(tmp_path):
+    workflow_id, state_path = _architecture_waiting_state(tmp_path)
+
+    assert (
+        main(
+            [
+                "approve",
+                "--workflow-id",
+                workflow_id,
+                "--kind",
+                "architecture",
+                "--action",
+                "REJECT",
+                "--feedback",
+                "Add 404 handling to item routes",
+                "--state-root",
+                str(tmp_path),
+            ]
+        )
+        == 0
+    )
+    rejected = load_state(state_path)
+    assert rejected.status == WorkflowStatus.RUNNING
+    assert rejected.error_details["feedback"] == "Add 404 handling to item routes"
+    assert rejected.error_details["revision_required"] is True
+
+
+def test_approve_reject_rejects_a_wrong_gate(tmp_path):
+    workflow_id, state_path = _architecture_waiting_state(tmp_path)
+    state = load_state(state_path)
+    state.stage = StageStatus.REQUIREMENTS
+    from crewai_sdlc_poc.storage import save_state
+
+    save_state(state, state_path)
+
+    assert (
+        main(
+            [
+                "approve",
+                "--workflow-id",
+                workflow_id,
+                "--kind",
+                "architecture",
+                "--action",
+                "REJECT",
+                "--state-root",
+                str(tmp_path),
+            ]
+        )
+        == 2
+    )
+    unchanged = load_state(state_path)
+    assert unchanged.stage == StageStatus.REQUIREMENTS
+    assert unchanged.architecture_approval != ApprovalDecision.REJECTED
