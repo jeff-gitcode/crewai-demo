@@ -137,3 +137,35 @@ def test_task7_configured_credentials_use_deterministic_llm_factory(monkeypatch)
 
     assert provider_credentials_configured() is True
     assert selected_by_llm == {"mode": "llm-configured"}
+
+
+def test_task7_create_app_with_no_credentials_and_no_factory_returns_fallback(monkeypatch):
+    for variable in PROVIDER_CREDENTIAL_ENV_VARS:
+        monkeypatch.delenv(variable, raising=False)
+
+    selected = create_app()
+
+    assert selected.title == "Generated Todo API"
+
+
+def test_task7_create_app_with_configured_credentials_uses_injected_factory(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-only-key")
+
+    provider_app = type("ProviderBackedApp", (), {"title": "Provider-backed Todo API"})()
+
+    def provider_factory():
+        return provider_app
+
+    selected = create_app(llm_app_factory=provider_factory)
+
+    assert selected is provider_app
+    assert selected.title == "Provider-backed Todo API"
+    assert selected.title != "Generated Todo API"
+
+
+def test_task7_create_app_with_configured_credentials_and_no_factory_returns_fallback(monkeypatch):
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-only-key")
+
+    selected = create_app()
+
+    assert selected.title == "Generated Todo API"
