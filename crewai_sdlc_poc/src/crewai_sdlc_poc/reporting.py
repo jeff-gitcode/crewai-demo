@@ -135,7 +135,8 @@ def generate_test_report(
     extra_pytest_args: Iterable[str] = (),
 ) -> dict[str, object]:
     """Run pytest, Ruff, compileall and record real process evidence."""
-    root = Path(package_root)
+    package_root = Path(package_root)
+    root = package_root.parent if package_root.name == "crewai_sdlc_poc" else package_root
     pytest_command = [
         "python",
         "-m",
