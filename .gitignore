@@ -49,3 +49,5 @@ Orca*.AppImage
 .DS_Store
 Thumbs.db
 .worktrees/
+.pytest-tmp/
+crewai_sdlc_poc/.pytest-tmp/

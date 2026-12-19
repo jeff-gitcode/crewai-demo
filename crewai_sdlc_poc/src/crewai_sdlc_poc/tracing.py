@@ -53,11 +53,6 @@ def load_langfuse_config(env: Mapping[str, str] | None = None) -> LangfuseConfig
     )
 
 
-def build_trace_metadata(config: LangfuseConfig, workflow_id: str) -> dict[str, str]:
-    """Return trace metadata that never carries credentials."""
-    return {"workflow_id": workflow_id, "environment": config.environment}
-
-
 def initialize_langfuse(config: LangfuseConfig) -> Langfuse:
     """Configure Langfuse and instrument CrewAI once per process.
 
@@ -76,7 +71,10 @@ def initialize_langfuse(config: LangfuseConfig) -> Langfuse:
     client = get_client()
     with _instrument_lock:
         if not _instrumented:
-            CrewAIInstrumentor().instrument()
+            # The event listener is the CrewAI 1.x integration path. crewai is pinned in
+            # pyproject, so skip the dependency check, which would otherwise log and
+            # silently leave CrewAI uninstrumented on a version-metadata mismatch.
+            CrewAIInstrumentor().instrument(skip_dep_check=True, use_event_listener=True)
             _instrumented = True
     return client
 

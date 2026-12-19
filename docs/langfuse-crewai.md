@@ -36,7 +36,7 @@ The Langfuse server reads its own project initialization variables from `D:\dev\
 
 ## Dependencies
 
-The tracing dependencies are declared in `crewai_sdlc_poc\pyproject.toml` (`langfuse>=3,<5`, `openinference-instrumentation-crewai`, `opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http`, `python-dotenv`) next to `crewai==1.15.54`. Install the project with its dev extras:
+The tracing dependencies are declared in `crewai_sdlc_poc\pyproject.toml` (`langfuse>=4,<5`, `openinference-instrumentation-crewai`, `opentelemetry-sdk`, `opentelemetry-exporter-otlp-proto-http`, `python-dotenv`) next to `crewai==1.15.54`. Install the project with its dev extras:
 
 ```powershell
 python -m pip install -e "crewai_sdlc_poc[dev]"
@@ -46,7 +46,7 @@ Verified versions: `langfuse` 4.18.0, `openinference-instrumentation-crewai` 1.1
 
 ## Instrumentation
 
-`crewai_sdlc_poc.tracing.initialize_langfuse(config)` creates the Langfuse client and then instruments CrewAI once per process. Call it before any CrewAI object executes so its spans are captured. `crewai_sdlc_poc.cli.trace_cli_kickoff(config, workflow_id, kickoff)` initializes tracing and runs the kickoff inside a `crewai-sdlc-run` observation:
+`crewai_sdlc_poc.tracing.initialize_langfuse(config)` creates the Langfuse client and then instruments CrewAI once per process with `CrewAIInstrumentor().instrument(skip_dep_check=True, use_event_listener=True)`. The event listener is the CrewAI 1.x path: Flow, method, crew, task, agent, LLM, and tool spans come from CrewAI's own events. Call it before any CrewAI object executes so its spans are captured. `crewai_sdlc_poc.cli.trace_cli_kickoff(config, workflow_id, kickoff)` initializes tracing and runs the kickoff inside a `crewai-sdlc-run` observation:
 
 ```python
 from crewai_sdlc_poc.cli import trace_cli_kickoff
@@ -75,11 +75,11 @@ The smoke run loads the local `.env` (process variables win), then reports one s
 
 1. `langfuse http`: `GET /api/public/health` returns HTTP 200.
 2. `langfuse auth`: `auth_check()` accepts the configured keys.
-3. `smoke run`: a provider-free kickoff runs inside the `crewai-sdlc-run` trace. It runs no agent, task, or LLM call.
+3. `smoke run`: a minimal provider-free CrewAI Flow (`ProviderFreeFlow`, one `@start` method) runs inside the `crewai-sdlc-run` trace. It runs no agent, task, or LLM call, so no provider credential is needed. CrewAI's own cloud tracing is switched off for this Flow, and CrewAI prints its Flow console panels.
 4. `langfuse flush`: the explicit flush succeeds.
 5. `langfuse trace`: the root observation named `crewai-sdlc-run` for this workflow is queryable, and the project name is reported.
 
-Optional flags: `--workflow-id` and `--env-file`. The output never contains credentials or key values. Missing configuration failures name the missing environment variable only.
+Optional flags: `--workflow-id` and `--env-file`. Apart from CrewAI's Flow console panels, the output is status lines only and never contains credentials or key values. Missing configuration failures name the missing environment variable only.
 
 ## Verify
 
@@ -101,11 +101,11 @@ Optional flags: `--workflow-id` and `--env-file`. The output never contains cred
    python -m pytest -q --basetemp=.pytest-tmp
    python -m ruff check src tests
    ```
-7. For an LLM-backed run, additionally confirm agent, task, and LLM observations appear under the trace. The provider-free smoke trace contains only the root span.
+7. Confirm the Flow observations appear under the trace: the smoke trace holds the root `crewai-sdlc-run` span plus `ProviderFreeFlow.kickoff` and `ProviderFreeFlow.provider_free`. For an LLM-backed run, additionally confirm agent, task, and LLM observations appear under the trace.
 
 The Langfuse integration uses OpenTelemetry spans, so call `flush_langfuse(client)` (or use `trace_cli_kickoff`) in scripts and tests before process exit; short-lived processes can otherwise exit before spans are exported.
 
-The trace boundary is currently exercised by the provider-free smoke module. A real `CrewAI Flow` or CLI runner must call `trace_cli_kickoff` around its kickoff to produce an instrumented application trace.
+The trace boundary is currently exercised by the provider-free Flow smoke module. The SDLC Flow or a CLI runner must call `trace_cli_kickoff` around its kickoff to produce an instrumented application trace.
 
 This local Langfuse is a v4 `events_only` deployment where `/api/public/traces` returns 404. The smoke check therefore confirms the trace through the root observation (`observations.get_many`) instead of the legacy trace endpoints.
 

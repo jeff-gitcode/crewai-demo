@@ -1,10 +1,11 @@
 """Provider-free smoke run that proves a ``crewai-sdlc-run`` trace reaches Langfuse.
 
 Run with ``python -m crewai_sdlc_poc.smoke_tracing``. The run reads the local
-``.env``, checks Langfuse HTTP readiness and authentication, executes a kickoff
-that makes no LLM provider call inside the shared trace boundary, flushes, and
-confirms the trace is visible through the Langfuse API. It prints status only;
-credentials and key values are never written to the output.
+``.env``, checks Langfuse HTTP readiness and authentication, runs a minimal CrewAI
+Flow that makes no LLM provider call inside the shared trace boundary, flushes, and
+confirms the trace is visible through the Langfuse API. Apart from CrewAI's own Flow
+console output, it prints status lines only; credentials and key values are never
+written to the output.
 """
 
 import argparse
@@ -17,6 +18,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from urllib.parse import urlparse
 
+from crewai.flow.flow import Flow, start
 from dotenv import load_dotenv
 from langfuse import Langfuse
 
@@ -35,6 +37,16 @@ PROJECT_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 TRACE_POLL_ATTEMPTS = 15
 TRACE_POLL_DELAY_SECONDS = 2.0
+
+PROVIDER_FREE_RESULT = "provider-free"
+
+
+class ProviderFreeFlow(Flow):
+    """Minimal CrewAI Flow: one start method, no agent, task, or LLM provider call."""
+
+    @start()
+    def provider_free(self) -> str:
+        return PROVIDER_FREE_RESULT
 
 
 def load_local_env(path: Path | None = None) -> bool:
@@ -71,10 +83,13 @@ def check_auth(client: Langfuse) -> bool:
 
 
 def provider_free_kickoff(client: Langfuse) -> str | None:
-    """Provider-free kickoff: runs no agent, task, or LLM call.
+    """Run the provider-free Flow and return the active trace ID.
 
-    Returns the active trace ID so the caller can confirm that exact trace.
+    Returning the trace ID lets the caller confirm that exact trace.
     """
+    result = ProviderFreeFlow(tracing=False).kickoff()
+    if result != PROVIDER_FREE_RESULT:
+        raise RuntimeError("provider-free flow did not complete")
     return client.get_current_trace_id()
 
 

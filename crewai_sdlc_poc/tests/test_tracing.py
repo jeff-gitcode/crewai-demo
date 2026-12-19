@@ -7,12 +7,12 @@ import urllib.error
 from unittest.mock import MagicMock
 
 import pytest
+from crewai.flow.flow import Flow
 
 from crewai_sdlc_poc import smoke_tracing, tracing
 from crewai_sdlc_poc.tracing import (
     LangfuseConfig,
     LangfuseConfigError,
-    build_trace_metadata,
     flush_langfuse,
     initialize_langfuse,
     load_langfuse_config,
@@ -90,19 +90,6 @@ def test_config_is_immutable_and_hides_secrets_in_repr():
     assert PUBLIC_KEY not in repr(config)
 
 
-def test_trace_metadata_excludes_credentials():
-    config = load_langfuse_config(
-        {"LANGFUSE_PUBLIC_KEY": PUBLIC_KEY, "LANGFUSE_SECRET_KEY": SECRET_KEY}
-    )
-
-    metadata = build_trace_metadata(config, "workflow-001")
-
-    assert metadata == {"workflow_id": "workflow-001", "environment": "local"}
-    serialized = repr(metadata)
-    assert PUBLIC_KEY not in serialized
-    assert SECRET_KEY not in serialized
-
-
 @pytest.mark.parametrize(
     "module",
     [
@@ -160,7 +147,9 @@ def test_initialize_applies_instrumentation_once(config, langfuse_mocks):
     initialize_langfuse(config)
 
     instrumentor_cls.assert_called_once_with()
-    instrumentor_cls.return_value.instrument.assert_called_once_with()
+    instrumentor_cls.return_value.instrument.assert_called_once_with(
+        skip_dep_check=True, use_event_listener=True
+    )
     assert get_client.call_count == 2
 
 
@@ -173,14 +162,18 @@ def test_initialize_applies_instrumentation_once_across_threads(config, langfuse
     for thread in threads:
         thread.join()
 
-    instrumentor_cls.return_value.instrument.assert_called_once_with()
+    instrumentor_cls.return_value.instrument.assert_called_once_with(
+        skip_dep_check=True, use_event_listener=True
+    )
 
 
 def test_initialize_creates_client_before_instrumenting(config, langfuse_mocks):
     instrumentor_cls, get_client, _ = langfuse_mocks
     order = []
     get_client.side_effect = lambda: order.append("client") or MagicMock()
-    instrumentor_cls.return_value.instrument.side_effect = lambda: order.append("instrument")
+    instrumentor_cls.return_value.instrument.side_effect = lambda **kwargs: order.append(
+        "instrument"
+    )
 
     initialize_langfuse(config)
 
@@ -352,12 +345,21 @@ def smoke(monkeypatch, config):
     client.api.projects.get.return_value = MagicMock(data=[MagicMock()])
     client.api.projects.get.return_value.data[0].name = "CrewAI Demo"
 
+    class FakeFlow:
+        def __init__(self, **kwargs):
+            pass
+
+        def kickoff(self):
+            events.append("flow")
+            return smoke_tracing.PROVIDER_FREE_RESULT
+
     def trace_cli_kickoff(cfg, workflow_id, kickoff):
         events.append(f"trace:{workflow_id}")
         result = kickoff()
         events.append("kickoff-done")
         return result
 
+    monkeypatch.setattr(smoke_tracing, "ProviderFreeFlow", FakeFlow)
     monkeypatch.setattr(
         smoke_tracing, "check_http_ready", lambda url: events.append("http") or True
     )
@@ -374,7 +376,7 @@ def smoke(monkeypatch, config):
     return events, client, lines
 
 
-def test_run_smoke_checks_runs_traced_kickoff_flushes_then_verifies(config, smoke):
+def test_run_smoke_checks_runs_traced_flow_flushes_then_verifies(config, smoke):
     events, _, lines = smoke
 
     assert smoke_tracing.run_smoke(config, workflow_id="wf-1", emit=lines.append)
@@ -384,6 +386,7 @@ def test_run_smoke_checks_runs_traced_kickoff_flushes_then_verifies(config, smok
         "initialize",
         "auth",
         "trace:wf-1",
+        "flow",
         "kickoff-done",
         "flush",
         "verify:trace-1:wf-1",
@@ -481,11 +484,41 @@ def test_run_smoke_fails_when_the_trace_is_not_visible(monkeypatch, config, smok
     assert lines[-1] == "langfuse trace: FAIL (trace_id=trace-1 not visible)"
 
 
-def test_provider_free_kickoff_returns_the_active_trace_id():
+@pytest.fixture
+def crewai_offline(monkeypatch):
+    monkeypatch.setenv("CREWAI_DISABLE_TELEMETRY", "true")
+
+
+def test_provider_free_flow_is_a_real_crewai_flow_that_needs_no_provider(crewai_offline):
+    assert issubclass(smoke_tracing.ProviderFreeFlow, Flow)
+
+    result = smoke_tracing.ProviderFreeFlow(tracing=False).kickoff()
+
+    assert result == smoke_tracing.PROVIDER_FREE_RESULT
+
+
+def test_provider_free_kickoff_runs_the_flow_and_returns_the_active_trace_id(crewai_offline):
     client = MagicMock()
     client.get_current_trace_id.return_value = "trace-9"
 
     assert smoke_tracing.provider_free_kickoff(client) == "trace-9"
+
+
+def test_provider_free_kickoff_fails_when_the_flow_does_not_complete(monkeypatch):
+    class IncompleteFlow:
+        def __init__(self, **kwargs):
+            pass
+
+        def kickoff(self):
+            return None
+
+    monkeypatch.setattr(smoke_tracing, "ProviderFreeFlow", IncompleteFlow)
+    client = MagicMock()
+
+    with pytest.raises(RuntimeError, match="did not complete"):
+        smoke_tracing.provider_free_kickoff(client)
+
+    client.get_current_trace_id.assert_not_called()
 
 
 def test_load_local_env_loads_values_without_overriding_the_process(monkeypatch, tmp_path):

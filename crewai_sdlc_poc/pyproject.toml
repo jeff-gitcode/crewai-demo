@@ -12,7 +12,7 @@ dependencies = [
     "pydantic>=2,<3",
     "fastapi",
     "python-dotenv",
-    "langfuse>=3,<5",
+    "langfuse>=4,<5",
     "openinference-instrumentation-crewai",
     "opentelemetry-sdk",
     "opentelemetry-exporter-otlp-proto-http",
