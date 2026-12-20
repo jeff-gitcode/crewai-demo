@@ -1,297 +1,262 @@
-# End-to-End User Journey: CrewAI AI-Native SDLC POC
+# Building the CrewAI SDLC for the Todo API Demo — User Journey
 
-This document describes the complete journey of the primary operator of the CrewAI SDLC
-POC, plus the journey of a repository contributor who maintains it. It is based on the
-actual CLI, state model, README, execution report, and E2E tests in this branch.
+This document shows how the CrewAI AI-native SDLC POC is built and how to run it, from a
+clean checkout to a completed workflow that produces a runnable FastAPI Todo API. It follows
+the real code in `crewai_sdlc_poc/src/crewai_sdlc_poc/` and the commands in the README and
+execution report.
 
-**Audience:** a developer who wants to run the POC from a clean checkout to a verified
-result, and a maintainer who wants to change it safely.
-
-**Important framing:** without a provider credential, the agents are deterministic fakes.
-The CLI, state persistence, validation commands, Docker validation, and API server are real.
-The POC verdict is **NOT COMPLETE** until a real CrewAI kickoff succeeds with a provider
-credential. Nothing in this journey claims a real LLM run.
+**Framing:** the orchestration is a deterministic CrewAI `Flow`. Five agents produce
+structured stage outputs; the Flow makes every pass/fail decision with deterministic tools.
+Human approval gates cannot be bypassed. Without a provider credential the agents are
+fakes; the CLI, state persistence, validators, Docker image, and API server are real. The
+POC verdict remains **NOT COMPLETE** until a real LLM kickoff is proven.
 
 ---
 
-## 1. Persona, prerequisites, and ground rules
+## 1. Architecture at a glance
 
-### 1.1 Operator persona
+```
+Objective ("Build a Todo REST API")
+   |
+   +-- Flow requirements stage  -> requirements.md
+   +-- Flow architecture stage  -> design.md
+   +-- HUMAN GATE: architecture approval
+   +-- implementation stage     -> app/main.py
+   +-- QA stage                 -> app/test_main.py
+   +-- validation (compileall, Ruff, pytest, readiness)
+   +-- bounded repair (max 3) on real failure evidence
+   +-- code review -> blocking findings return to repair
+   +-- HUMAN GATE: final approval
+   +-- completion -> COMPLETED
+```
 
-You are a developer evaluating whether a CrewAI-driven team can take an objective
-("Build a Todo REST API") all the way through requirements, architecture, implementation,
-tests, review, and human approval gates, producing a runnable FastAPI application and
-evidence for every decision.
+Four design rules:
 
-### 1.2 Environment prerequisites
+1. **Flow-first** — stage transitions, routers, gates, and persistence live in
+   `flows/sdlc_flow.py`, not in agent conversations.
+2. **Explicit upstream inputs** — each stage receives artifact text through kickoff inputs
+   (`{objective}`, `{requirements}`, `{design}`, `{implementation}`, `{tests}`,
+   `{failure_evidence}`), never through CrewAI `context`, so stale outputs cannot leak.
+3. **Deterministic decisions** — agents propose; tools and policies decide.
+4. **Resumable state** — `.sdlc-runs/<workflow-id>/workflow.json` is the source of truth.
 
-| Requirement | Why | Check |
+---
+
+## 2. Build the AI development team (`agents.py`)
+
+`build_agents()` returns a frozen `AgentRoster` of five `crewai.Agent` objects. Every agent
+has a role, a goal, a backstory, `allow_delegation=False`, and an optional `llm` override.
+
+| Agent | Goal | Main output |
 |---|---|---|
-| Python 3.13 | Project targets 3.13 tooling | `python --version` |
-| pytest, pytest-asyncio, Ruff | Unit tests and lint | `python -m pytest --version`, `python -m ruff --version` |
-| FastAPI, httpx, uvicorn | Generated API and E2E smoke | `python -c "import fastapi, httpx, uvicorn"` |
-| Docker (optional) | Isolated validation image | `docker version --format '{{.Server.Version}}'` |
-| Git | State/history and worktree | `git status --short` |
+| Product Owner | Turn the objective into testable requirements and acceptance criteria | `requirements.md` |
+| Software Architect | Design REST endpoints, data models, and error handling from approved requirements | `design.md` |
+| Backend Developer | Implement the approved design as executable, lint-clean source; repair from evidence | `app/*.py` |
+| QA Engineer | Write pytest tests covering every acceptance criterion, including 404/422 | `app/test_*.py` |
+| Code Reviewer | Review quality, security, maintainability; classify blocking findings | `review_result` in state |
 
-All commands below are run from the worktree root:
-
-```
-D:/dev/crewai-demo/.worktrees/crewai-sdlc-poc
-```
-
-### 1.3 Ground rules
-
-- Never commit provider credentials, `.env`, or secret values in reports.
-- Never claim LLM success without real kickoff evidence; the live test is opt-in and
-  currently skipped.
-- Human approval gates cannot be bypassed by the flow; only the CLI approve/reject
-  commands or direct state edits (not recommended) can move them.
-- Temporary state and reports for E2E runs live under `tmp_path`; committed evidence is
-  only regenerated by the explicit `test-report` command.
+`CrewStageRunner` (`crews/sdlc_crews.py`) rebuilds tasks and crews on **every** kickoff and
+runs one single-task sequential crew per stage. `repair()` uses a developer-only crew. This
+is what keeps earlier task output out of later stages.
 
 ---
 
-## 2. Journey map at a glance
+## 3. Define structured tasks (`tasks.py`)
 
-```
-Setup
-  -> start --objective
-      -> requirements (requirements.md)
-      -> architecture (design.md)
-      -> PAUSE: waiting_architecture_approval
-  -> approve/reject architecture
-      -> APPROVE + resume
-          -> implementation (app/main.py)
-          -> QA (app/test_main.py)
-          -> validation: compileall, Ruff, pytest, readiness
-          -> bounded repair (max 3) on failure
-          -> code review; blocking findings return to repair
-          -> PAUSE: waiting_final_approval
-      -> REJECT + resume
-          -> architecture revision with your feedback
-          -> back to the same approval gate
-  -> approve/reject final
-      -> APPROVE + resume -> COMPLETED
-      -> REJECT + resume -> re-review/repair with feedback -> same gate
-  -> inspect generated API (uvicorn + CRUD/OpenAPI smoke)
-  -> inspect evidence (workflow.json, test-report.json, cli-command-evidence.json)
-  -> verify (pytest, pytest -m e2e, Ruff, compileall, Docker)
-  -> optional live CrewAI run (credentials + CREWAI_LIVE_TEST=true)
-```
+`build_stage_tasks()` builds six `Task` objects with `output_pydantic` models:
+
+| Task | Input placeholders | Output model |
+|---|---|---|
+| `requirements` | `{objective}` | `RequirementsOutput(summary, functional_requirements, acceptance_criteria)` |
+| `design` | `{requirements}` | `DesignOutput(summary, endpoints, data_models, error_handling)` |
+| `implementation` | `{objective}`, `{requirements}`, `{design}` | `ImplementationOutput(summary, files)` |
+| `qa` | `{requirements}`, `{design}`, `{implementation}` | `GeneratedTestsOutput(files, covered_acceptance_criteria)` |
+| `repair` | `{requirements}`, `{design}`, `{implementation}`, `{failure_evidence}` | `RepairOutput(root_cause, files)` |
+| `review` | `{requirements}`, `{design}`, `{implementation}`, `{tests}` | `ReviewOutput(summary, findings)` |
+
+Each `SourceFile` carries a workspace-relative `path` and full `content`. The Flow writes
+those files into the workflow's `app/` directory and records each path in
+`state.artifact_paths` as `implementation:<path>` or `tests:<path>`.
 
 ---
 
-## 3. Detailed operator journey
+## 4. Orchestrate with the Flow (`flows/sdlc_flow.py`)
 
-### Step 0 — Install and configure
+`SDLCFlow` extends `crewai.flow.Flow[SDLCFlowState]`. Key listeners and routers:
 
-From the worktree root:
+| Listener | What it does | Router outcome |
+|---|---|---|
+| `entry` / `route_entry` | Rebuilds the next step from persisted state | `requirements`, `architecture`, `implementation`, `qa`, `remediate`, `complete`, or `pause` |
+| `requirements_stage` | Runs Product Owner, validates output, writes `requirements.md` | `architecture` or `halt` |
+| `architecture_stage` | Runs Architect, validates `DesignOutput`, writes `design.md`, sets `WAITING_ARCHITECTURE_APPROVAL` | pause |
+| `implementation_stage` | Requires approved architecture; writes developer files | `qa` or `halt` |
+| `qa_stage` | Writes generated pytest files | `remediate` or `halt` |
+| `remediation_stage` | Validates, repairs, reviews in a loop until gates pass | `final_gate` or `halt` |
+| `final_gate_stage` | Sets `WAITING_FINAL_APPROVAL` | pause |
+| `completion_stage` | Checks all completion conditions, then `COMPLETED` | end |
+
+`_validate()` runs four real commands in the generated `app/` directory:
+
+```
+python -m compileall -q .
+ruff check --extend-ignore EXE002 .
+python -m pytest -q
+python -m pytest -q test_readiness.py
+```
+
+The readiness probe is fixed orchestrator text: it imports `main:app` and asserts
+`GET /openapi.json` returns 200. The LLM never decides success; command exit codes do.
+
+`_review()` runs the reviewer, stores `review_result`, and returns blocking evidence.
+`_repair()` calls the developer with the real stderr/failure text and increments
+`retry_count`. Rejection feedback is appended to the next architecture design input, the
+re-review implementation input, or repair evidence, then consumed.
+
+---
+
+## 5. Persist and guard state (`state.py`, `storage.py`)
+
+`WorkflowState` is a Pydantic model with `validate_assignment=True` and these fields:
+`workflow_id`, `stage`, `status`, `requirements_approval`, `architecture_approval`,
+`final_approval`, `implementation_status`, `test_results`, `retry_count`, `review_result`,
+`error_details`, `artifact_paths`.
+
+- `StageStatus`: `requirements → architecture → implementation → qa → review → completed`.
+- `WorkflowStatus`: `pending`, `running`, `waiting_architecture_approval`,
+  `waiting_final_approval`, `completed`, `failed`.
+- `ApprovalDecision`: `pending`, `approved`, `rejected`.
+- `advance_stage()` only allows one adjacent stage forward; `transition_status(COMPLETED)`
+  requires the completed stage and final approval.
+- `storage.py` writes state atomically to `.sdlc-runs/<id>/workflow.json`. Every CLI command
+  loads it from disk, so a fresh process can resume an interrupted workflow.
+
+---
+
+## 6. Tools, isolation, and policies
+
+**Deterministic tools** (`tools/`):
+- `file_tools.py` — `read_text`, `write_text` confined to the workflow directory.
+- `command_tools.py` — allowlisted command runner.
+- `sandbox_tools.py` — `run_in_sandbox` runs commands in Docker (`--network none`, workspace
+  bind mount, resource limits, no env passthrough), or on the host only when
+  `ALLOW_HOST_SANDBOX_TESTS=true` and Docker is unavailable. Secret-looking env vars are
+  scrubbed by pattern before host execution.
+- `approval_tools.py` — `apply_rejection` is the single validated rejection path; it
+  requeues the gate for revision and preserves feedback.
+
+**Validation image**: `Dockerfile.validation` + `build-validation-image.ps1` build
+`crewai-sdlc-validation:local`; `CREWAI_VALIDATION_DOCKER_IMAGE` selects the image. Ruff uses
+`--extend-ignore EXE002` because Windows bind mounts have no Linux executable bit. Docker
+exit codes 125/126/127 are recorded as `TOOL_FAILURE` and bypass repair.
+
+**Policies**: `retry_policy.py` allows at most 3 repair attempts
+(`MAX_REPAIR_ATTEMPTS = 3`); `review_policy.py` treats critical/blocking findings as
+blocking. Exhaustion marks `HUMAN_INTERVENTION_REQUIRED`; tool failure marks `TOOL_FAILURE`,
+with evidence preserved in `error_details`.
+
+---
+
+## 7. Run the SDLC from a clean checkout
+
+All commands run from the worktree root `D:/dev/crewai-demo/.worktrees/crewai-sdlc-poc`.
+
+### 7.1 Install and configure
 
 ```bash
 python -m venv .venv
 .venv\Scripts\activate
 python -m pip install -e "crewai_sdlc_poc[dev]"
-```
-
-Copy the environment template and decide which path you are taking:
-
-```bash
 copy crewai_sdlc_poc\.env.example crewai_sdlc_poc\.env
 ```
 
-- **Deterministic mode (default here):** leave `MODEL` and provider keys empty. The flow
-  runs with fake stage outputs; validators and the API are still real.
-- **Live mode (not available in this environment):** set `MODEL` (for example
-  `openai/gpt-4o-mini`) and exactly one provider key such as `OPENAI_API_KEY`, then set
-  `CREWAI_LIVE_TEST=true` only for the opt-in live test.
+Default mode has no provider credential: agents are deterministic fixtures. For a real run
+set `MODEL` and one provider key in `.env` (never commit it).
 
-Optional Docker validation image:
+Build the validation image (optional but recommended):
 
 ```powershell
 cd crewai_sdlc_poc
 powershell -ExecutionPolicy Bypass -File build-validation-image.ps1
-docker image inspect crewai-sdlc-validation:local --format "{{.Id}}"
 ```
 
-The image contains Python 3.13, Ruff, pytest, FastAPI, httpx, uvicorn, CrewAI and tracing
-dependencies. The flow selects it via `CREWAI_VALIDATION_DOCKER_IMAGE` (default
-`crewai-sdlc-validation:local`).
-
-**Expected state:** `.env` exists locally and is gitignored; no credentials are committed.
-
-### Step 1 — Start the workflow and reach the first gate
+### 7.2 Start the workflow and pass the first gate
 
 ```bash
 python -m crewai_sdlc_poc.cli start --objective "Build a Todo REST API"
 ```
 
-What happens:
-
-1. A workflow ID is generated and `.sdlc-runs/<workflow-id>/objective.txt` is written.
-2. The requirements stage produces `requirements.md` and approves requirements.
-3. The architecture stage produces `design.md`.
-4. The workflow pauses at stage `architecture`, status `waiting_architecture_approval`.
-
-The command prints an approval-evidence JSON document. Record the `workflow_id`:
+The command prints approval-evidence JSON. Save its `workflow_id`. State is now at stage
+`architecture`, status `waiting_architecture_approval`, with `requirements.md` and
+`design.md` on disk.
 
 ```bash
-python -m crewai_sdlc_poc.cli status --workflow-id <workflow-id>
+python -m crewai_sdlc_poc.cli approve --workflow-id <id> --kind architecture --action APPROVE
+python -m crewai_sdlc_poc.cli resume --workflow-id <id>
 ```
 
-Inspect the persisted state at `.sdlc-runs/<workflow-id>/workflow.json`. It contains at
-least: `workflow_id`, `stage`, `status`, approvals, artifacts paths, test results, retry
-count, review result, error details, and final approval.
+`resume` runs implementation, QA, validation, bounded repair, and review. It ends at stage
+`review`, status `waiting_final_approval`.
 
-**Checkpoint:** `requirements.md` and `design.md` exist; no application code exists yet.
-
-### Step 2 — The architecture gate (three branches)
-
-#### Branch A — Approve
+### 7.3 Reject instead (revision loop)
 
 ```bash
-python -m crewai_sdlc_poc.cli approve \
-  --workflow-id <workflow-id> --kind architecture --action APPROVE
-```
-
-The decision is persisted (`architecture_approval: approved`). Note that this command does
-**not** transition status to running; the next `resume` does.
-
-```bash
-python -m crewai_sdlc_poc.cli resume --workflow-id <workflow-id>
-```
-
-Now the flow performs implementation, QA generation, validation, bounded repair, and code
-review. It ends paused at stage `review`, status `waiting_final_approval`.
-
-#### Branch B — Reject with feedback (revision loop)
-
-```bash
-python -m crewai_sdlc_poc.cli reject \
-  --workflow-id <workflow-id> --kind architecture \
+python -m crewai_sdlc_poc.cli reject --workflow-id <id> --kind architecture \
   --feedback "Add PUT and DELETE to the design"
+python -m crewai_sdlc_poc.cli resume --workflow-id <id>
 ```
 
-Result: status `running`, `error_details.revision_required = true`, your feedback stored.
-The CLI JSON exposes this under the `error` key.
+The architecture stage re-runs with your feedback appended to its design input; the flag is
+consumed afterwards. A final rejection similarly feeds the re-review and repair steps:
 
 ```bash
-python -m crewai_sdlc_poc.cli resume --workflow-id <workflow-id>
+python -m crewai_sdlc_poc.cli reject --workflow-id <id> --kind final \
+  --feedback "Handle duplicate titles"
+python -m crewai_sdlc_poc.cli resume --workflow-id <id>
 ```
 
-The architecture stage runs again. Your feedback is appended to the design input, so the
-revision actually sees what you asked for. After the revision completes, the
-`revision_required` flag is consumed and the flow pauses at the same architecture gate.
-Approve it and resume as in Branch A.
-
-#### Branch C — Legacy reject form
+### 7.4 Complete the workflow
 
 ```bash
-python -m crewai_sdlc_poc.cli reject-architecture --workflow-id <workflow-id>
+python -m crewai_sdlc_poc.cli approve --workflow-id <id> --kind final --action APPROVE
+python -m crewai_sdlc_poc.cli resume --workflow-id <id>
 ```
 
-This goes through the same validated rejection path with the default feedback message.
+Completion is only recorded when requirements and architecture are approved, implementation
+exists, tests and readiness passed, review is clean, and final approval is present. The
+state reaches stage `completed`, status `completed`.
 
-**Checkpoint:** an architecture decision is recorded, and no implementation runs until it
-is approved.
-
-### Step 3 — What happens during `resume` after architecture approval
-
-| Sub-stage | Tool/action | Evidence |
-|---|---|---|
-| Implementation | Developer stage writes `app/main.py` | Artifact path `implementation:main.py` |
-| QA | QA stage writes `app/test_main.py` | Artifact path `tests:test_main.py` |
-| Validation | `compileall`, `ruff check --extend-ignore EXE002 .`, `pytest -q`, readiness probe | `test_results.checks` with exit codes, stdout/stderr, duration |
-| Repair | Developer repairs with real failure evidence; max 3 attempts | `retry_count`, preserved stderr |
-| Review | Reviewer produces structured findings | `review_result` with findings and blocking flag |
-| Escalation | On exhaustion: `HUMAN_INTERVENTION_REQUIRED`; on tool failure 125/126/127: `TOOL_FAILURE` | `error_details` with evidence |
-
-Validation is deterministic: the LLM never decides whether a command passed. Docker
-infrastructure failures (exit 125) bypass repair and are recorded as tool failures.
-Rejection feedback is preserved through tool failures and clean re-reviews.
-
-**Checkpoint:** status `waiting_final_approval`; `test_results.passed` and
-`test_results.readiness_passed` are true; `review_result.blocking` is false.
-
-### Step 4 — The final gate
-
-#### Approve and complete
+### 7.5 Inspect the result
 
 ```bash
-python -m crewai_sdlc_poc.cli approve \
-  --workflow-id <workflow-id> --kind final --action APPROVE
-python -m crewai_sdlc_poc.cli resume --workflow-id <workflow-id>
+python -m crewai_sdlc_poc.cli status --workflow-id <id>
+type .sdlc-runs\<id>\workflow.json
 ```
 
-Completion is only recorded when requirements, architecture, implementation, passing tests,
-readiness, clean review, and final approval are all present. The workflow reaches
-stage `completed`, status `completed`.
+Key files: `requirements.md`, `design.md`, `app/main.py`, `app/test_main.py`, plus
+`crewai_sdlc_poc/reports/test-report.json` and `cli-command-evidence.json`.
 
-#### Reject and revise
+---
 
-```bash
-python -m crewai_sdlc_poc.cli reject \
-  --workflow-id <workflow-id> --kind final --feedback "Handle duplicate titles"
-python -m crewai_sdlc_poc.cli resume --workflow-id <workflow-id>
-```
-
-The re-review receives the feedback (it is recorded in `review_result.revision_feedback`),
-blocking findings trigger repair, and a clean re-review returns to the final gate. The
-workflow never auto-completes after a rejection.
-
-**Checkpoint:** status `completed` only after an explicit final approval and a final resume.
-
-### Step 5 — Use the generated Todo API
-
-Two options:
-
-**A. Deterministic fallback app shipped with the POC:**
+## 8. Run the generated Todo API
 
 ```bash
 python -m uvicorn crewai_sdlc_poc.generated_todo_app.main:app \
   --app-dir crewai_sdlc_poc/src --host 127.0.0.1 --port 18080
 ```
 
-**B. The app produced by the workflow** (in the workflow directory):
+Or serve the app produced by the workflow:
 
 ```bash
-python -m uvicorn main:app --app-dir .sdlc-runs/<workflow-id>/app \
-  --host 127.0.0.1 --port 18081
+python -m uvicorn main:app --app-dir .sdlc-runs\<id>\app --host 127.0.0.1 --port 18081
 ```
 
-Then exercise the API:
+The API exposes `GET/POST/PUT/DELETE /todos` and `/todos/{id}`, Pydantic validation, 404 and
+422 handling, in-memory storage, and Swagger UI at `/docs`. The automated E2E journey walks
+all of these operations.
 
-```text
-GET    /openapi.json          200
-GET    /docs                  200
-GET    /todos                 200  []
-POST   /todos                 201  {"title": "buy milk"}
-GET    /todos/1               200
-PUT    /todos/1               200  {"title": "buy milk", "completed": true}
-GET    /todos/999             404
-POST   /todos                 422  {"title": ""}
-DELETE /todos/1               204
-DELETE /todos/1               404
-```
+---
 
-The generated app uses in-memory storage and Pydantic validation. All ten checks are
-automated in the E2E happy-path journey.
-
-### Step 6 — Inspect the evidence
-
-| File | What it proves |
-|---|---|
-| `.sdlc-runs/<id>/workflow.json` | Persisted stage, status, approvals, artifacts, results, retry count, error details |
-| `.sdlc-runs/<id>/requirements.md`, `design.md` | Stage outputs |
-| `.sdlc-runs/<id>/app/main.py`, `test_main.py` | Generated implementation and tests |
-| `crewai_sdlc_poc/reports/test-report.json` | Real pytest/Ruff/compileall exit codes, stdout, timestamps |
-| `crewai_sdlc_poc/reports/cli-command-evidence.json` | Real CLI invocations (approve/reject/resume); workflow `test-report` does not append here |
-
-`status` shows the same evidence payload the approve/reject commands print. This is your
-audit trail for every gate decision.
-
-### Step 7 — Verify the POC
-
-From the worktree root:
+## 9. Verify the build
 
 ```bash
 python -m pytest -q
@@ -301,149 +266,60 @@ python -m compileall -q crewai_sdlc_poc/src crewai_sdlc_poc/tests
 python -m crewai_sdlc_poc.cli test-report
 ```
 
-Observed results in this branch (see `docs/execution-report.md`):
+Observed in this branch: default suite 198 passed / 1 skipped / 4 E2E deselected; E2E 4
+passed; `test-report` regenerated with `real_crewai_executed: false`.
 
-- Default suite: 198 passed, 1 skipped, 4 E2E tests deselected.
-- E2E suite: 4 passed (real CLI subprocesses, host validators, uvicorn API smoke).
-- Ruff and compileall: clean.
-- `test-report`: `real_crewai_executed: false`; verdict remains NOT COMPLETE.
-
-Docker validation (from the earlier closeout pass, not re-run with E2E):
-
-```powershell
-cd crewai_sdlc_poc
-docker run --rm -v "${PWD}:/workspace" -w /workspace crewai-sdlc-validation:local `
-  python -m pytest -q --basetemp=.pytest-tmp-docker tests
-docker run --rm -v "${PWD}:/workspace" -w /workspace crewai-sdlc-validation:local `
-  ruff check --extend-ignore EXE002 src tests
-docker run --rm -v "${PWD}:/workspace" -w /workspace crewai-sdlc-validation:local `
-  python -m compileall -q src tests
-```
-
-### Step 8 — Optional live CrewAI journey
-
-Only in an environment with a real provider credential:
+Recorded journey, subtitles, and Allure (browser-level, separate from the Python suite):
 
 ```bash
-set CREWAI_LIVE_TEST=true
-set MODEL=openai/gpt-4o-mini
-set OPENAI_API_KEY=...
-python -m pytest -q tests/test_live_crewai_optional.py -m live_crewai
+npm run test:e2e        # Swagger UI Todo CRUD journey with video
+npm run report:allure   # allure-report/index.html
+npm run verify:journey  # both in order
 ```
 
-The test skips when the opt-in flag, model, or credential is missing. Never paste the key
-into a report, commit, or documentation.
+The e2e reporter writes WebVTT from `test.step` timings into `allure-results/` alongside the
+copied video and emits Allure steps with the same names.
 
 ---
 
-## 4. Branch scenarios and recovery
+## 10. Where to change what
 
-| Scenario | Symptom | Recovery |
-|---|---|---|
-| Architecture rejected | Status `running`, `error.revision_required = true` | `resume`; revise with feedback; approve; resume |
-| Final rejected | Status `running`, stage `review` | `resume`; re-review/repair with feedback; approve final; resume |
-| Validation failure | `test_results.checks` shows nonzero exit | Automatic bounded repair (max 3); fix source if escalation occurs |
-| Tool failure (125/126/127) | Status `TOOL_FAILURE` in `error_details` | Fix Docker/tool setup; feedback is preserved; resume when resolved |
-| Repair exhaustion | `HUMAN_INTERVENTION_REQUIRED` | Inspect preserved evidence, fix manually or adjust objective, then resume |
-| Interrupted run | Process stopped mid-stage | Re-run the same `resume` command; state is reloaded from `workflow.json` |
-| Missing upstream artifact | `UpstreamArtifactError` | Check artifact paths; regenerate from earlier stage or restart workflow |
-| Windows temp ACL error | `tmp_path` setup fails | Set `TEMP`/`TMP` to a writable directory |
-| Transient `os.replace` error | Intermittent failure saving state | Retry; the clean E2E re-run passed all journeys |
-| Ruff EXE002 | Generated files flagged as executable on bind mount | Use `--extend-ignore EXE002`; already configured in flow and reports |
-| No Docker | `ALLOW_HOST_SANDBOX_TESTS=true` required | Set it; PATH without `docker` selects host validators |
-
----
-
-## 5. Contributor journey (maintaining this repo)
-
-A contributor works in the workspace at `D:/dev/crewai-demo`, which contains the POC,
-project skills, specifications, plans, and GitHub Project integration.
-
-### 5.1 Discover and orient
-
-1. Read `README.md` for repository principles and the staged SDLC workflow.
-2. Use `jeff-explore-code-skill` to map entry points, call chains, dependencies, and
-   affected files before changing behavior.
-3. Evidence beats assumption: cite files and commands for every consequential claim.
-
-### 5.2 Run a feature through the staged SDLC
-
-The orchestrator (`jeff-sdlc-orchestrator-skill`) runs one approved stage at a time:
-
-```text
-/sdlc-discover <feature>
-/sdlc-spec <feature>
-/sdlc-plan <feature>
-/sdlc-backlog <feature>
-/sdlc-implement <feature>
-/sdlc-test <feature>
-/sdlc-cicd <feature>
-/sdlc-review <feature>
-/sdlc-prepare-deploy <feature>
-/sdlc-deploy <feature>
-```
-
-Each stage stops at its gate; stage commands do not bypass approvals. Checkpoints record
-feature, completed/approved stages, artifacts, ticket, open decisions, failures, and next
-stage. Resume with a prompt such as:
-
-```text
-Continue the Todo priority SDLC from the plan stage.
-```
-
-### 5.3 Skills and their responsibility
-
-| Skill | Responsibility |
+| To change | Edit |
 |---|---|
-| `jeff-explore-code-skill` | Explore, reverse engineer, generate specs and plans |
-| `jeff-feature-implementation-skill` | Test-first implementation |
-| `jeff-python-sdlc-delivery-skill` | pytest, Ruff, GitHub Actions, Docker, verification |
-| `jeff-sdd-ticket-skill` / `jeff-project-generator-skill` | SDD tickets and GitHub Project #2 board |
-| `jeff-sdlc-orchestrator-skill` | Stage orchestration and gates |
-| `jeff-security-review-skill` | Threat, secret, dependency, API, container review |
-| `jeff-infrastructure-delivery-skill` | Terraform/Docker/AWS plans; no apply without approval |
-| `jeff-release-observability-skill` | Health, logs, metrics, tracing, smoke evidence |
+| Agent roles/goals | `crewai_sdlc_poc/src/crewai_sdlc_poc/agents.py` |
+| Stage prompts/outputs | `crewai_sdlc_poc/src/crewai_sdlc_poc/tasks.py` |
+| Crew composition / runner | `crewai_sdlc_poc/src/crewai_sdlc_poc/crews/sdlc_crews.py` |
+| Stage order, gates, repair loop | `crewai_sdlc_poc/src/crewai_sdlc_poc/flows/sdlc_flow.py` |
+| State fields/transitions | `crewai_sdlc_poc/src/crewai_sdlc_poc/state.py` |
+| Validation/sandbox behavior | `crewai_sdlc_poc/src/crewai_sdlc_poc/tools/sandbox_tools.py` |
+| Approval/rejection | `crewai_sdlc_poc/src/crewai_sdlc_poc/tools/approval_tools.py` |
+| CLI commands | `crewai_sdlc_poc/src/crewai_sdlc_poc/cli.py` |
+| Recorded browser journey | `tests/todo-journey.e2e.ts`, `e2e.config.ts`, `scripts/*.mjs` |
 
-### 5.4 Change the POC safely
-
-1. Work in an isolated worktree/branch; never implement directly on `master`.
-2. For design work, use brainstorming → writing-plans; for bugs, systematic-debugging.
-3. Follow TDD: write a failing test, see it fail, implement, see it pass, commit.
-4. Request both spec-compliance and code-quality reviews before proceeding.
-5. Run the full verification set; never report success without fresh command output.
-6. Update `docs/execution-report.md` with actual numbers and keep honest limitations.
-7. Push a branch and open a PR; do not deploy, publish images, or mutate cloud resources
-   without explicit approval.
-
-The current E2E work followed this path: design doc, implementation plan, five tasks with
-per-task reviews, final whole-implementation review, then PR #29.
-
-### 5.5 Kanban and documentation
-
-- GitHub Project #2 columns: Backlog, Ready, In progress, In review, Done.
-- Planning fields: Priority, Size, Estimate, Start date, Target date.
-- The `docs/` folder holds the SDLC vision (`code-sdlc.md`), Todo flow
-  (`todo-api-sdlc-flow.md`), exploration workflow (`code-explore.txt`), and POC evidence.
+Contributor workflow for changes: work in a branch/worktree, use `brainstorming` →
+`writing-plans` for design, TDD per task, spec and quality reviews, fresh verification, then
+a PR. Cloud deployment, image publishing, and credential creation require explicit approval.
 
 ---
 
-## 6. Verification checklist and honest limitations
+## 11. Troubleshooting
 
-Before declaring a journey complete, confirm:
+| Symptom | Cause / fix |
+|---|---|
+| `waitForResponse` times out | Swagger operation not expanded; tap the operation button before **Try it out**. |
+| Ruff `EXE002` on bind mounts | Already ignored via `--extend-ignore EXE002`. |
+| Docker exit 125/126/127 | Infrastructure/tool failure; recorded as `TOOL_FAILURE`, no repair. Set `ALLOW_HOST_SANDBOX_TESTS=true` with Docker absent. |
+| `PermissionError` on `workflow.json` | Transient Windows file lock; retry the CLI command. |
+| Stale `allure-results/` | `allure generate --clean` clears only the output dir; delete `allure-results/` before a fresh recording. |
+| Live test skipped | `CREWAI_LIVE_TEST=true`, `MODEL`, and a provider credential are all required. |
+| Workflow pauses unexpectedly | Check `workflow.json` approvals; use `approve`/`reject` then `resume`. |
 
-- [ ] `python -m pytest -q` passes with E2E deselected.
-- [ ] `python -m pytest -m e2e -v` passes all four journeys.
-- [ ] Ruff and compileall pass.
-- [ ] `python -m crewai_sdlc_poc.cli test-report` regenerated evidence with no secrets.
-- [ ] API smoke matched all ten HTTP cases.
-- [ ] Every gate decision is visible in `workflow.json` and CLI evidence.
-- [ ] No provider credentials or secret values appear in any committed file.
+---
 
-Limitations:
+## 12. Honest limitations
 
-- No real LLM kickoff has been executed in this environment; the POC is **NOT COMPLETE**.
-- Structured outputs and real agent tool use remain untested.
-- The generated Todo API in `generated_todo_app/` is a deterministic fallback, not
-  agent-produced code.
+- No real LLM kickoff has run in this environment; the POC is **NOT COMPLETE**.
+- `generated_todo_app/` is a deterministic fallback, not agent-produced code.
+- Structured outputs and real agent tool use against a live model are untested.
 - Langfuse trace delivery to a live instance is untested (tests use fakes).
 - Cloud deployment is out of scope.
