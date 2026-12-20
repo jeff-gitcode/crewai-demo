@@ -25,5 +25,11 @@ def build_llm() -> LLM | None:
             "User-Agent": "crewai-sdlc-poc/1.0",
         },
         temperature=0,
+        # CrewAI stores `reasoning_effort` as a direct field but does not forward
+        # it to the OpenAI-compatible Go endpoint. It does forward `extra_body`
+        # (via `additional_params` -> `chat.completions.create(**params)`), which
+        # the endpoint honours. Keep the direct field for providers that use it,
+        # but forward through extra_body so the Go endpoint actually applies it.
         reasoning_effort="low",
+        extra_body={"reasoning_effort": "low"},
     )

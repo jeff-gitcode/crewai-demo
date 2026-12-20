@@ -1,5 +1,4 @@
 import pytest
-
 from crewai_sdlc_poc.llm import (
     DEFAULT_MODEL,
     GO_OPENAI_BASE_URL,
@@ -24,6 +23,9 @@ def test_build_llm_uses_go_endpoint_and_hy4_flash(monkeypatch):
     assert llm.additional_params["extra_headers"]["User-Agent"] == "crewai-sdlc-poc/1.0"
     assert llm.temperature == 0
     assert llm.reasoning_effort == "low"
+    # The Go endpoint only sees reasoning_effort through extra_body, which CrewAI
+    # forwards via additional_params to chat.completions.create(**params).
+    assert llm.additional_params["extra_body"]["reasoning_effort"] == "low"
 
 
 @pytest.mark.parametrize("model", ["opencode-go/hy4-flash", "openai/hy4-flash"])
