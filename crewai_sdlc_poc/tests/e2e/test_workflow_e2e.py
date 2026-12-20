@@ -122,3 +122,30 @@ def test_architecture_rejection_feeds_feedback_into_revision(
     run_cli("approve", "--workflow-id", workflow_id, "--kind", "final", "--action", "APPROVE")
     completed = run_cli("resume", "--workflow-id", workflow_id)
     assert completed["status"] == "completed"
+
+
+@pytest.mark.e2e
+def test_state_survives_between_cli_processes(
+    run_cli, workflow_id_from, load_workflow_state
+):
+    started = run_cli("start", "--objective", "Build a Todo REST API")
+    workflow_id = workflow_id_from(started)
+
+    status = run_cli("status", "--workflow-id", workflow_id)
+    assert status["stage"] == "architecture"
+    assert status["status"] == "waiting_architecture_approval"
+
+    run_cli(
+        "approve", "--workflow-id", workflow_id, "--kind", "architecture", "--action", "APPROVE"
+    )
+    midway = load_workflow_state(workflow_id)
+    assert midway["architecture_approval"] == "approved"
+
+    run_cli("resume", "--workflow-id", workflow_id)
+    awaiting_final = load_workflow_state(workflow_id)
+    assert awaiting_final["status"] == "waiting_final_approval"
+
+    run_cli("approve", "--workflow-id", workflow_id, "--kind", "final", "--action", "APPROVE")
+    final = run_cli("resume", "--workflow-id", workflow_id)
+    assert final["status"] == "completed"
+    assert load_workflow_state(workflow_id)["final_approval"] == "approved"
