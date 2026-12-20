@@ -83,3 +83,42 @@ def test_happy_path_completes_and_api_smokes(
 
 def _calls(call_log):
     return json.loads(call_log.read_text(encoding="utf-8"))
+
+
+@pytest.mark.e2e
+def test_architecture_rejection_feeds_feedback_into_revision(
+    run_cli, workflow_id_from, load_workflow_state, call_log
+):
+    started = run_cli("start", "--objective", "Build a Todo REST API")
+    workflow_id = workflow_id_from(started)
+
+    rejected = run_cli(
+        "reject",
+        "--workflow-id",
+        workflow_id,
+        "--kind",
+        "architecture",
+        "--feedback",
+        "Add PUT and DELETE to the design",
+    )
+    assert rejected["status"] == "running"
+    # The CLI exposes state.error_details as "error" in its approval evidence payload.
+    assert rejected["error"]["revision_required"] is True
+
+    revised = run_cli("resume", "--workflow-id", workflow_id)
+    assert revised["stage"] == "architecture"
+
+    designs = [call["inputs"] for call in _calls(call_log) if call["stage"] == "design"]
+    assert len(designs) >= 2
+    assert "Add PUT and DELETE to the design" in designs[-1]["requirements"]
+
+    state = load_workflow_state(workflow_id)
+    assert "revision_required" not in state["error_details"]
+
+    run_cli(
+        "approve", "--workflow-id", workflow_id, "--kind", "architecture", "--action", "APPROVE"
+    )
+    run_cli("resume", "--workflow-id", workflow_id)
+    run_cli("approve", "--workflow-id", workflow_id, "--kind", "final", "--action", "APPROVE")
+    completed = run_cli("resume", "--workflow-id", workflow_id)
+    assert completed["status"] == "completed"
