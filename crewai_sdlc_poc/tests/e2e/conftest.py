@@ -5,6 +5,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -107,34 +108,47 @@ def api_server():
 
     def _start(app_directory):
         port = _free_port()
-        process = subprocess.Popen(
-            [
-                sys.executable,
-                "-m",
-                "uvicorn",
-                "main:app",
-                "--app-dir",
-                str(app_directory),
-                "--host",
-                "127.0.0.1",
-                "--port",
-                str(port),
-            ],
-            cwd=ROOT,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        processes.append(process)
-        base_url = f"http://127.0.0.1:{port}"
-        for _ in range(80):
-            try:
-                response = httpx.get(f"{base_url}/openapi.json", timeout=1)
-                if response.status_code == 200:
-                    return base_url
-            except httpx.ConnectError:
-                pass
-            time.sleep(0.25)
-        pytest.fail(f"API did not become ready on {base_url}")
+        with tempfile.TemporaryFile(mode="w+b") as output:
+            process = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-m",
+                    "uvicorn",
+                    "main:app",
+                    "--app-dir",
+                    str(app_directory),
+                    "--host",
+                    "127.0.0.1",
+                    "--port",
+                    str(port),
+                ],
+                cwd=ROOT,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+            )
+            processes.append(process)
+            base_url = f"http://127.0.0.1:{port}"
+
+            def _fail(reason):
+                return_code = process.poll()
+                output.seek(0)
+                tail = output.read()[-4000:].decode("utf-8", errors="replace").strip()
+                pytest.fail(
+                    f"{reason} on {base_url} (return code: {return_code})\n"
+                    f"uvicorn output (tail):\n{tail or '<empty>'}"
+                )
+
+            for _ in range(80):
+                if process.poll() is not None:
+                    _fail("API process exited before becoming ready")
+                try:
+                    response = httpx.get(f"{base_url}/openapi.json", timeout=1)
+                    if response.status_code == 200:
+                        return base_url
+                except httpx.ConnectError:
+                    pass
+                time.sleep(0.25)
+            _fail("API did not become ready")
 
     yield _start
 

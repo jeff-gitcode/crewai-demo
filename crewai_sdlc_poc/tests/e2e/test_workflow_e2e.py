@@ -1,6 +1,11 @@
 """End-to-end CLI workflow tests. Run explicitly with: pytest -m e2e."""
 
+import json
+
+import httpx
 import pytest
+
+MISSING_TODO_ID = 999999
 
 
 @pytest.mark.e2e
@@ -12,9 +17,6 @@ def test_start_pauses_at_architecture(run_cli, workflow_id_from, load_workflow_s
     assert state["stage"] == "architecture"
     assert state["status"] == "waiting_architecture_approval"
     assert result["stage"] == "architecture"
-
-
-import httpx
 
 
 @pytest.mark.e2e
@@ -35,13 +37,17 @@ def test_happy_path_completes_and_api_smokes(
     assert resumed["stage"] == "review"
     assert resumed["status"] == "waiting_final_approval"
 
-    run_cli(
+    approved_final = run_cli(
         "approve", "--workflow-id", workflow_id, "--kind", "final", "--action", "APPROVE"
     )
+    # As with architecture approval, the decision is recorded without changing the status.
+    assert approved_final["status"] == "waiting_final_approval"
+
     completed = run_cli("resume", "--workflow-id", workflow_id)
 
     state = load_workflow_state(workflow_id)
     assert completed["status"] == "completed"
+    assert completed["stage"] == "completed"
     assert state["status"] == "completed"
     assert state["test_results"]["passed"] is True
     assert state["test_results"]["readiness_passed"] is True
@@ -57,21 +63,23 @@ def test_happy_path_completes_and_api_smokes(
     base_url = api_server(app_dir)
     assert httpx.get(f"{base_url}/openapi.json", timeout=5).status_code == 200
     assert httpx.get(f"{base_url}/docs", timeout=5).status_code == 200
-    assert httpx.get(f"{base_url}/todos", timeout=5).status_code == 200
+    listed = httpx.get(f"{base_url}/todos", timeout=5)
+    assert listed.status_code == 200
+    assert isinstance(listed.json(), list)
     created = httpx.post(f"{base_url}/todos", json={"title": "e2e"}, timeout=5)
     assert created.status_code == 201
     todo_id = created.json()["id"]
     assert httpx.get(f"{base_url}/todos/{todo_id}", timeout=5).status_code == 200
-    assert httpx.put(
+    updated = httpx.put(
         f"{base_url}/todos/{todo_id}", json={"title": "e2e", "completed": True}, timeout=5
-    ).status_code == 200
-    assert httpx.get(f"{base_url}/todos/999999", timeout=5).status_code == 404
+    )
+    assert updated.status_code == 200
+    assert updated.json()["completed"] is True
+    assert httpx.get(f"{base_url}/todos/{MISSING_TODO_ID}", timeout=5).status_code == 404
     assert httpx.post(f"{base_url}/todos", json={"title": ""}, timeout=5).status_code == 422
     assert httpx.delete(f"{base_url}/todos/{todo_id}", timeout=5).status_code == 204
     assert httpx.delete(f"{base_url}/todos/{todo_id}", timeout=5).status_code == 404
 
 
 def _calls(call_log):
-    import json
-
     return json.loads(call_log.read_text(encoding="utf-8"))

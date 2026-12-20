@@ -98,7 +98,11 @@ class ScriptedRunner:
 
     def __init__(self, log_path: str) -> None:
         self.log_path = Path(log_path)
-        self.calls: list[dict[str, object]] = []
+        try:
+            stored = json.loads(self.log_path.read_text(encoding="utf-8"))
+            self.calls: list[dict[str, object]] = stored if isinstance(stored, list) else []
+        except (OSError, ValueError):
+            self.calls = []
         self.review_calls = 0
 
     def _record(self, stage: str, **inputs: str) -> None:
