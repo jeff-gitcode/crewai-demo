@@ -1,4 +1,11 @@
-from crewai_sdlc_poc.llm import build_llm
+import pytest
+
+from crewai_sdlc_poc.llm import (
+    DEFAULT_MODEL,
+    GO_OPENAI_BASE_URL,
+    SESSION_HEADER,
+    build_llm,
+)
 
 
 def test_build_llm_returns_none_without_key(monkeypatch):
@@ -11,5 +18,17 @@ def test_build_llm_uses_go_endpoint_and_hy4_flash(monkeypatch):
     monkeypatch.delenv("MODEL", raising=False)
     llm = build_llm()
     assert llm is not None
-    assert llm.model == "hy4-flash"
-    assert llm.base_url == "https://opencode.ai/inference/go/openai/v1"
+    assert llm.model == DEFAULT_MODEL
+    assert llm.base_url == GO_OPENAI_BASE_URL
+    assert llm.additional_params["extra_headers"]["x-opencode-session"] == SESSION_HEADER
+    assert llm.additional_params["extra_headers"]["User-Agent"] == "crewai-sdlc-poc/1.0"
+    assert llm.temperature == 0
+
+
+@pytest.mark.parametrize("model", ["opencode-go/hy4-flash", "openai/hy4-flash"])
+def test_build_llm_strips_provider_prefixes_from_model(monkeypatch, model):
+    monkeypatch.setenv("OPENCODE_API_KEY", "test-key")
+    monkeypatch.setenv("MODEL", model)
+    llm = build_llm()
+    assert llm is not None
+    assert llm.model == DEFAULT_MODEL
