@@ -38,7 +38,8 @@ line-length = 100
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--basetemp=.pytest-tmp"
+addopts = "--basetemp=.pytest-tmp -m 'not e2e'"
 markers = [
     "live_crewai: requires CREWAI_LIVE_TEST=true and provider credentials",
+    "e2e: subprocess-level end-to-end workflow tests (run with -m e2e)",
 ]
