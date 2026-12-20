@@ -68,11 +68,13 @@ function timestamp(ms) {
 }
 
 function escapeText(text) {
-  return String(text ?? '').replaceAll('-->', '--&gt;').replaceAll('\r', '');
+  return String(text ?? '').replaceAll('-->', '--&gt;').replace(/\r\n|\r|\n/g, ' ');
 }
 
 export function buildVtt({ videoStartedAt, steps }) {
-  const beats = (steps ?? []).filter((step) => step?.api === 'test.step' && step.startedAt);
+  const beats = (steps ?? []).filter(
+    (step) => step?.api === 'test.step' && step.startedAt && !Number.isNaN(Date.parse(step.startedAt)),
+  );
   if (!videoStartedAt || beats.length === 0) return '';
   const t0 = Date.parse(videoStartedAt);
   if (Number.isNaN(t0)) return '';
