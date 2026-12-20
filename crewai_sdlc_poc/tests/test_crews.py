@@ -1,3 +1,4 @@
+import re
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -76,37 +77,99 @@ def task_descriptions() -> tuple[str, str]:
     return tasks.implementation.description, tasks.repair.description
 
 
-def test_implementation_prompt_requires_lint_clean_code(task_descriptions):
+def _bullets(description: str) -> list[str]:
+    """Return the stripped bullet rule lines of a task description."""
+    return [line.strip() for line in description.splitlines() if line.strip().startswith("- ")]
+
+
+def _numbered_rules(description: str) -> list[str]:
+    """Return the stripped numbered rule lines of a task description."""
+    return [
+        line.strip()
+        for line in description.splitlines()
+        if re.match(r"^\d+\. ", line.strip())
+    ]
+
+
+def _lead_in(rule: str) -> str:
+    """Return the first word of a numbered or bulleted rule as its imperative lead-in."""
+    body = re.sub(r"^(?:\d+\. |-\s+)", "", rule)
+    return body.split(" ", 1)[0].rstrip(",")
+
+
+def test_implementation_prompt_has_one_authoritative_lint_rule_block(task_descriptions):
     implementation, _ = task_descriptions
+    lines = implementation.splitlines()
 
-    for guidance in (
-        "undefined",
-        "ErrorResponse",
-        "RequestValidationError",
-        "ValidationError",
-        "unused imports",
-        "collections.abc",
-        "X | None",
-        "self-contained",
-        "ruff check --extend-ignore EXE002 .",
-        "pytest -q",
+    bullet_indices = [i for i, line in enumerate(lines) if line.strip().startswith("- ")]
+    assert bullet_indices, "implementation prompt has no lint rule block"
+    assert bullet_indices == list(range(bullet_indices[0], bullet_indices[-1] + 1)), (
+        "implementation prompt must keep all lint rules in exactly one block"
+    )
+    assert implementation.count("lint-clean") == 1, "lint-cleanliness stated more than once"
+
+    output_rule = "Return file paths and full contents only."
+    assert lines.index(output_rule) < 5, "output constraint must stay near the top"
+    assert lines.count(output_rule) == 1
+    assert implementation.count("main.py") == 1
+    assert implementation.count("ruff check --extend-ignore EXE002 .") == 1
+    assert implementation.count("pytest -q") == 1
+
+    rules = _bullets(implementation)
+    assert len(rules) == 5, f"expected five lint rules, got {len(rules)}"
+    assert all(_lead_in(rule) in {"Define", "Remove", "Use", "Prefer"} for rule in rules)
+
+    for code, phrase, lead in (
+        ("F821", "undefined", "Define"),
+        ("F401", "unused imports", "Remove"),
+        ("UP035", "collections.abc", "Use"),
+        ("UP045", "X | None", "Use"),
     ):
-        assert guidance in implementation, f"implementation prompt missing: {guidance}"
+        matching = [
+            rule
+            for rule in rules
+            if code in rule and phrase in rule and _lead_in(rule) == lead
+        ]
+        assert len(matching) == 1, f"need one {lead} rule tying {code} to {phrase}"
+
+    assert "FastAPI's RequestValidationError" in rules[1]
+    assert "Pydantic's ValidationError" in rules[1]
+    assert "ErrorResponse" in rules[1]
+    assert "where your code references them" in rules[1]
+    assert "self-contained" in rules[4]
+    assert _lead_in(rules[4]) == "Prefer"
 
 
-def test_repair_prompt_requires_fixing_all_ruff_findings(task_descriptions):
+def test_repair_prompt_requires_fixing_all_ruff_findings_as_rules(task_descriptions):
     _, repair = task_descriptions
+    numbered = _numbered_rules(repair)
+    rules = _bullets(repair)
 
-    for guidance in (
-        "F821",
-        "F401",
-        "UP035",
-        "UP045",
-        "undefined",
-        "unused imports",
-        "collections.abc",
-        "X | None",
-        "complete corrected",
-        "weaken",
+    bullet_indices = [
+        i for i, line in enumerate(repair.splitlines()) if line.strip().startswith("- ")
+    ]
+    assert bullet_indices, "repair prompt has no Ruff rule block"
+    assert bullet_indices == list(range(bullet_indices[0], bullet_indices[-1] + 1)), (
+        "repair prompt must keep all Ruff rules in exactly one block"
+    )
+
+    for code, phrase in (
+        ("F821", "undefined"),
+        ("F401", "unused imports"),
+        ("UP035", "collections.abc"),
+        ("UP045", "X | None"),
     ):
-        assert guidance in repair, f"repair prompt missing: {guidance}"
+        matching = [
+            rule
+            for rule in rules
+            if code in rule and phrase in rule and _lead_in(rule) == "Fix"
+        ]
+        assert len(matching) == 1, f"need one imperative Fix rule for {code}: {phrase}"
+
+    complete = [
+        rule for rule in numbered if "complete corrected" in rule and _lead_in(rule) == "Return"
+    ]
+    assert len(complete) == 1
+
+    weaken = [rule for rule in numbered if "weaken" in rule]
+    assert len(weaken) == 1 and _lead_in(weaken[0]) == "Do"
