@@ -84,8 +84,8 @@ runs without launching a browser.
 
 ```
 .e2e/results/todo-journey-.../attempt-1/video/video.webm
-.e2e/results/todo-journey-.../attempt-1/video/subtitles.vtt
-allure-results/<uuid>-result.json (+ copied attachments)
+allure-results/<id>-subtitles.vtt  (VTT attached to the Allure result)
+allure-results/<uuid>-result.json (+ copied video/VTT attachments)
 allure-report/index.html
 ```
 

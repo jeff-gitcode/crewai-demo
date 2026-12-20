@@ -146,7 +146,7 @@ npm run report:allure   # writes allure-report/index.html
 npm run verify:journey  # both commands in order
 ```
 
-The e2e reporter writes WebVTT from `test.step` timings next to the video and emits Allure
+The e2e reporter writes WebVTT from `test.step` timings into `allure-results/` alongside the copied video and emits Allure
 results with the same step names. Open `allure-report/index.html` locally. Upload
 `.e2e/results/`, `allure-results/`, and `allure-report/` together in CI and gate the job on
 the e2e exit code. Videos mask nothing; keep secrets out of the journey. `allure generate --clean`
