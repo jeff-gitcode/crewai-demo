@@ -57,6 +57,7 @@ def test_happy_path_completes_and_api_smokes(
     base_url = api_server(app_dir)
     assert httpx.get(f"{base_url}/openapi.json", timeout=5).status_code == 200
     assert httpx.get(f"{base_url}/docs", timeout=5).status_code == 200
+    assert httpx.get(f"{base_url}/todos", timeout=5).status_code == 200
     created = httpx.post(f"{base_url}/todos", json={"title": "e2e"}, timeout=5)
     assert created.status_code == 201
     todo_id = created.json()["id"]
