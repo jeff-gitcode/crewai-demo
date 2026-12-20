@@ -12,3 +12,65 @@ def test_start_pauses_at_architecture(run_cli, workflow_id_from, load_workflow_s
     assert state["stage"] == "architecture"
     assert state["status"] == "waiting_architecture_approval"
     assert result["stage"] == "architecture"
+
+
+import httpx
+
+
+@pytest.mark.e2e
+def test_happy_path_completes_and_api_smokes(
+    run_cli, workflow_id_from, load_workflow_state, state_root, api_server, call_log
+):
+    started = run_cli("start", "--objective", "Build a Todo REST API")
+    workflow_id = workflow_id_from(started)
+
+    approved_arch = run_cli(
+        "approve", "--workflow-id", workflow_id, "--kind", "architecture", "--action", "APPROVE"
+    )
+    # apply_approval records the decision but leaves the status waiting; resume
+    # is what transitions the workflow back to RUNNING.
+    assert approved_arch["status"] == "waiting_architecture_approval"
+
+    resumed = run_cli("resume", "--workflow-id", workflow_id)
+    assert resumed["stage"] == "review"
+    assert resumed["status"] == "waiting_final_approval"
+
+    run_cli(
+        "approve", "--workflow-id", workflow_id, "--kind", "final", "--action", "APPROVE"
+    )
+    completed = run_cli("resume", "--workflow-id", workflow_id)
+
+    state = load_workflow_state(workflow_id)
+    assert completed["status"] == "completed"
+    assert state["status"] == "completed"
+    assert state["test_results"]["passed"] is True
+    assert state["test_results"]["readiness_passed"] is True
+    assert state["review_result"]["blocking"] is False
+
+    app_dir = state_root / workflow_id / "app"
+    assert (app_dir / "main.py").is_file()
+    assert (app_dir / "test_main.py").is_file()
+    assert (state_root / workflow_id / "requirements.md").is_file()
+    assert (state_root / workflow_id / "design.md").is_file()
+    assert any(call["stage"] == "implementation" for call in _calls(call_log))
+
+    base_url = api_server(app_dir)
+    assert httpx.get(f"{base_url}/openapi.json", timeout=5).status_code == 200
+    assert httpx.get(f"{base_url}/docs", timeout=5).status_code == 200
+    created = httpx.post(f"{base_url}/todos", json={"title": "e2e"}, timeout=5)
+    assert created.status_code == 201
+    todo_id = created.json()["id"]
+    assert httpx.get(f"{base_url}/todos/{todo_id}", timeout=5).status_code == 200
+    assert httpx.put(
+        f"{base_url}/todos/{todo_id}", json={"title": "e2e", "completed": True}, timeout=5
+    ).status_code == 200
+    assert httpx.get(f"{base_url}/todos/999999", timeout=5).status_code == 404
+    assert httpx.post(f"{base_url}/todos", json={"title": ""}, timeout=5).status_code == 422
+    assert httpx.delete(f"{base_url}/todos/{todo_id}", timeout=5).status_code == 204
+    assert httpx.delete(f"{base_url}/todos/{todo_id}", timeout=5).status_code == 404
+
+
+def _calls(call_log):
+    import json
+
+    return json.loads(call_log.read_text(encoding="utf-8"))
