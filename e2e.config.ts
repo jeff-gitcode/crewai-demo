@@ -1,6 +1,8 @@
 import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
+import { htmlReporter } from '@e2e-dev/html-reporter';
 import { opencodeConsole } from 'e2e/oauth/opencode-console';
+import { allureReporter } from './scripts/allure-reporter.mjs';
 
 const app = {
   url: process.env.APP_URL ?? 'http://127.0.0.1:18080',
@@ -32,5 +34,8 @@ export default {
       system: 'You are a thorough QA agent. Verify every outcome on screen.',
     },
   },
+  trace: 'on',
+  video: 'on',
   workers: 1,
+  reporters: ['list', 'junit', 'ctrf', htmlReporter(), allureReporter],
 } satisfies E2EConfig;
