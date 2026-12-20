@@ -18,6 +18,19 @@ python -m pytest -v
 python -m ruff check crewai_sdlc_poc/src crewai_sdlc_poc/tests
 ```
 
+## End-to-end tests
+
+The E2E layer drives the CLI in real subprocesses with deterministic fake agents and real
+host validation commands. It is opt-in so the default suite stays fast:
+
+```bash
+python -m pytest -m e2e -v
+```
+
+It requires pytest, Ruff, FastAPI and httpx installed; Docker is not required. Each journey
+uses a temporary state root and reports directory, so committed evidence files are not
+modified.
+
 ## Credentials
 
 Copy the placeholder environment file before running an LLM-backed workflow:
@@ -120,8 +133,9 @@ skips and the POC remains BLOCKED for real LLM evidence.
 ## Verification status and known limitations
 
 See `docs/execution-report.md` for the fresh closeout evidence. Summary: the host and
-Docker suites (198 passed, 1 skipped), Ruff, `compileall`, the API smoke check, and real
-CrewAI object construction pass, but the POC is **not marked complete**.
+Docker suites (198 passed, 1 skipped, with 4 E2E tests deselected by default), the opt-in
+E2E suite (4 passed), Ruff, `compileall`, the API smoke check, and real CrewAI object
+construction pass, but the POC is **not marked complete**.
 
 - A real LLM kickoff has not run: no provider credential was available. Structured
   outputs and tool use against a real model are untested. The opt-in live test skips

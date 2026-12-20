@@ -2,7 +2,7 @@
 
 Final verification (Task 9 plus closeout). Evidence date: 2026-12-19/20 (UTC).
 Machine-readable command evidence: `crewai_sdlc_poc/reports/test-report.json` (regenerated
-2026-12-19T13:57:03Z via a real `python -m crewai_sdlc_poc.cli test-report` invocation) and
+2026-12-20T01:28:45Z via a real `python -m crewai_sdlc_poc.cli test-report` invocation) and
 `crewai_sdlc_poc/reports/cli-command-evidence.json` (real workflow CLI invocations only;
 currently empty).
 
@@ -29,10 +29,16 @@ credential is available, so a real CrewAI kickoff was never attempted or claimed
 
 ## Closeout verification (fresh evidence)
 
-- Host suite (via `test-report`): **198 passed, 1 skipped**, 123 warnings, 20.83 s, exit 0.
-- Host suite (direct): 198 passed, 1 skipped, 123 warnings, 20.83 s.
+- Host suite (via `test-report`): **198 passed, 1 skipped, 4 E2E deselected**, 123 warnings,
+  25.25 s, exit 0.
+- Host suite (direct, `python -m pytest -q`): 198 passed, 1 skipped, 4 E2E deselected,
+  123 warnings, 21.40 s.
+- CLI-subprocess E2E: 4 journeys (happy path, rejection/revision, interrupt/resume, API smoke)
+  run with `python -m pytest -m e2e -v` against real state files, real validators, and a real
+  API server; agents are deterministic fakes, not an LLM.
 - Docker image build: `crewai-sdlc-validation:local` built successfully (cached layers).
-- Docker validation suite: **198 passed, 1 skipped**, 123 warnings, 47.22 s, exit 0.
+- Docker validation suite (from the earlier closeout; not re-run in this pass): **198 passed,
+  1 skipped**, 123 warnings, 47.22 s, exit 0.
 - Host Ruff (`--extend-ignore EXE002`): `All checks passed!`, exit 0.
 - Docker Ruff (`--extend-ignore EXE002`): `All checks passed!`, exit 0. `EXE002` is ignored
   because Windows bind-mounted generated files have no Linux executable semantics.
@@ -52,12 +58,21 @@ credential is available, so a real CrewAI kickoff was never attempted or claimed
 - Live LLM kickoff: still **BLOCKED**; opt-in test result is `1 skipped, 2 deselected`.
   No provider/model/command evidence was recorded because no credential was supplied.
 
+Verification environment note: the default system temp directory
+`C:\Users\jeffl\AppData\Local\Temp\pytest-of-jeffl` had denied ACLs in this session, so the
+direct `python -m pytest -q` and `python -m pytest -m e2e -v` runs set `TEMP`/`TMP` to a
+writable directory (the `test-report` CLI uses its own `--basetemp=.pytest-tmp` and did not
+need this). The first full E2E run hit a transient Windows `os.replace` permission flake in
+one journey; an immediate clean re-run passed all 4 journeys. No source or test code was
+changed.
+
 ## Real commands executed
 
 | Check | Command | Result |
 |---|---|---|
-| Full pytest suite (direct) | `python -m pytest -q --basetemp=.pytest-tmp` | 198 passed, 1 skipped, 123 warnings, 20.83 s |
-| Full pytest via report CLI | `python -m crewai_sdlc_poc.cli test-report` | exit 0; 198 passed, 1 skipped, 123 warnings, 20.83 s |
+| Full pytest suite (direct) | `python -m pytest -q` | 198 passed, 1 skipped, 4 E2E deselected, 123 warnings, 21.40 s |
+| Full pytest via report CLI | `python -m crewai_sdlc_poc.cli test-report` | exit 0; 198 passed, 1 skipped, 4 deselected, 123 warnings, 25.25 s |
+| CLI-subprocess E2E suite | `python -m pytest -m e2e -v` | 4 passed, 199 deselected, 1 warning, 67.41 s (clean re-run) |
 | Host Ruff | `python -m ruff check --extend-ignore EXE002 src tests` | exit 0, `All checks passed!` (ruff 0.17.8) |
 | Host compile | `python -m compileall -q src tests` | exit 0 (covers `generated_todo_app`) |
 | Docker build | `powershell -ExecutionPolicy Bypass -File build-validation-image.ps1` | exit 0; `crewai-sdlc-validation:local` |
@@ -102,9 +117,12 @@ rejection, tool failure, and completion after both approvals.
 
 ## Mocked versus real CrewAI execution
 
-- **Mocked (executed):** the 199-item suite (198 passed, 1 skipped) uses fake stage runners
-  and scripted command runners. A passing mocked result proves POC control flow,
-  persistence, and policy only.
+- **Mocked (executed):** the default suite (203 collected, 198 passed, 1 skipped, 4 E2E
+  deselected) uses fake stage runners and scripted command runners. A passing mocked result
+  proves POC control flow, persistence, and policy only.
+- **E2E (executed, opt-in):** 4 CLI-subprocess journeys exercise real state files, real
+  Ruff/pytest/readiness validators, and a real FastAPI server (10 smoke checks in the happy
+  path) with deterministic fake agents; no LLM is involved.
 - **Mock LLM with real validators (executed once, not a committed test):** a fake stage
   runner produced the Todo API; real compileall, Ruff, pytest, and readiness ran through
   the host opt-in path (`ALLOW_HOST_SANDBOX_TESTS=true` with Docker detection forced off).
