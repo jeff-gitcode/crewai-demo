@@ -255,3 +255,22 @@ def test_approve_reject_rejects_a_wrong_gate(tmp_path):
     unchanged = load_state(state_path)
     assert unchanged.stage == StageStatus.REQUIREMENTS
     assert unchanged.architecture_approval != ApprovalDecision.REJECTED
+
+
+def test_default_runner_factory_uses_build_llm(monkeypatch):
+    from crewai import LLM
+
+    from crewai_sdlc_poc import cli
+
+    # CrewAI Agent validates its llm field, so the sentinel must be a real LLM instance.
+    sentinel = LLM(
+        model="openai/hy4-flash",
+        api_key="test-key",
+        base_url="https://opencode.ai/inference/go/openai/v1",
+    )
+    monkeypatch.setattr(cli, "build_llm", lambda: sentinel)
+
+    runner = cli._default_runner_factory()
+    assert runner._agents is not None
+    # CrewStageRunner stores the llm via build_agents, which passes it to every Agent.
+    assert runner._agents.all()[0].llm is sentinel

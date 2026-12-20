@@ -9,13 +9,14 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TypeVar
 
-from crewai_sdlc_poc.crews.sdlc_crews import CrewStageRunner, StageRunner
+from crewai_sdlc_poc.crews.sdlc_crews import StageRunner
 from crewai_sdlc_poc.flows.sdlc_flow import (
     create_workflow,
     run_traced_kickoff,
     run_workflow,
     workflow_file,
 )
+from crewai_sdlc_poc.llm import build_llm
 from crewai_sdlc_poc.reporting import (
     append_command_evidence,
     generate_test_report,
@@ -95,13 +96,19 @@ def build_approval_evidence(state: WorkflowState) -> dict[str, object]:
     }
 
 
+def _default_runner_factory() -> StageRunner:
+    from crewai_sdlc_poc.crews.sdlc_crews import CrewStageRunner
+
+    return CrewStageRunner(build_llm())
+
+
 def _execute(
     state_root: Path,
     workflow_id: str,
     runner_factory: Callable[[], StageRunner] | None,
     command_runner: Callable[..., object],
 ) -> WorkflowState:
-    runner = (runner_factory or CrewStageRunner)()
+    runner = (runner_factory or _default_runner_factory)()
 
     def kickoff() -> WorkflowState:
         return run_workflow(state_root, workflow_id, runner, command_runner=command_runner)
