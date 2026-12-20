@@ -138,6 +138,21 @@ Prepare ECS deployment for review, but stop before apply.
 
 Cloud deployment and infrastructure mutation require explicit authorization. Infrastructure apply, credential creation, image publishing, registry mutation, AWS mutation, and deployment stop until Jeff approves them separately.
 
+## Recorded journey, subtitles, and Allure report
+
+```bash
+npm run test:e2e        # records Todo CRUD journey with video and step captions
+npm run report:allure   # writes allure-report/index.html
+npm run verify:journey  # both commands in order
+```
+
+The e2e reporter writes WebVTT from `test.step` timings next to the video and emits Allure
+results with the same step names. Open `allure-report/index.html` locally. Upload
+`.e2e/results/`, `allure-results/`, and `allure-report/` together in CI and gate the job on
+the e2e exit code. Videos mask nothing; keep secrets out of the journey. `allure generate --clean`
+only cleans the output directory, so delete `allure-results/` before a fresh recording if a
+previous run had tests that no longer exist.
+
 ## Kanban
 
 The project is connected to GitHub Project #2.

@@ -62,3 +62,7 @@ crewai_sdlc_poc/.pytest-tmp/
 .e2e/ctrf.json
 .e2e/logs/
 .e2e/videos/
+
+# Allure report artifacts (generated locally; uploaded as CI artifacts)
+allure-results/
+allure-report/
