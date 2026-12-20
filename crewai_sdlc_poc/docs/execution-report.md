@@ -30,7 +30,7 @@ credential is available, so a real CrewAI kickoff was never attempted or claimed
 ## Closeout verification (fresh evidence)
 
 - Host suite (via `test-report`): **198 passed, 1 skipped, 4 E2E deselected**, 123 warnings,
-  25.25 s, exit 0.
+  25.25 s pytest-reported duration, exit 0.
 - Host suite (direct, `python -m pytest -q`): 198 passed, 1 skipped, 4 E2E deselected,
   123 warnings, 21.40 s.
 - CLI-subprocess E2E: 4 journeys (happy path, rejection/revision, interrupt/resume, API smoke)
@@ -71,7 +71,7 @@ changed.
 | Check | Command | Result |
 |---|---|---|
 | Full pytest suite (direct) | `python -m pytest -q` | 198 passed, 1 skipped, 4 E2E deselected, 123 warnings, 21.40 s |
-| Full pytest via report CLI | `python -m crewai_sdlc_poc.cli test-report` | exit 0; 198 passed, 1 skipped, 4 deselected, 123 warnings, 25.25 s |
+| Full pytest via report CLI | `python -m crewai_sdlc_poc.cli test-report` | exit 0; 198 passed, 1 skipped, 4 deselected, 123 warnings, 25.25 s pytest-reported duration |
 | CLI-subprocess E2E suite | `python -m pytest -m e2e -v` | 4 passed, 199 deselected, 1 warning, 67.41 s (clean re-run) |
 | Host Ruff | `python -m ruff check --extend-ignore EXE002 src tests` | exit 0, `All checks passed!` (ruff 0.17.8) |
 | Host compile | `python -m compileall -q src tests` | exit 0 (covers `generated_todo_app`) |

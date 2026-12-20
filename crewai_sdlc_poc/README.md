@@ -27,8 +27,8 @@ host validation commands. It is opt-in so the default suite stays fast:
 python -m pytest -m e2e -v
 ```
 
-It requires pytest, Ruff, FastAPI and httpx installed; Docker is not required. Each journey
-uses a temporary state root and reports directory, so committed evidence files are not
+It requires pytest, Ruff, FastAPI, httpx and uvicorn installed; Docker is not required. Each
+journey uses a temporary state root and reports directory, so committed evidence files are not
 modified.
 
 ## Credentials
@@ -132,10 +132,11 @@ skips and the POC remains BLOCKED for real LLM evidence.
 
 ## Verification status and known limitations
 
-See `docs/execution-report.md` for the fresh closeout evidence. Summary: the host and
-Docker suites (198 passed, 1 skipped, with 4 E2E tests deselected by default), the opt-in
-E2E suite (4 passed), Ruff, `compileall`, the API smoke check, and real CrewAI object
-construction pass, but the POC is **not marked complete**.
+See `docs/execution-report.md` for the fresh closeout evidence. Summary: the host suite
+(198 passed, 1 skipped, with 4 E2E tests deselected by default), the Docker suite (198 passed,
+1 skipped, from the earlier closeout), the opt-in E2E suite (4 passed), Ruff, `compileall`,
+the API smoke check, and real CrewAI object construction pass, but the POC is **not marked
+complete**.
 
 - A real LLM kickoff has not run: no provider credential was available. Structured
   outputs and tool use against a real model are untested. The opt-in live test skips
