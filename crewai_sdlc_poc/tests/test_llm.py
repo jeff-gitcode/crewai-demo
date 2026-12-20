@@ -1,4 +1,5 @@
 import pytest
+
 from crewai_sdlc_poc.llm import (
     DEFAULT_MODEL,
     GO_OPENAI_BASE_URL,
@@ -12,11 +13,12 @@ def test_build_llm_returns_none_without_key(monkeypatch):
     assert build_llm() is None
 
 
-def test_build_llm_uses_go_endpoint_and_hy4_flash(monkeypatch):
+def test_build_llm_uses_go_endpoint_and_default_model(monkeypatch):
     monkeypatch.setenv("OPENCODE_API_KEY", "test-key")
     monkeypatch.delenv("MODEL", raising=False)
     llm = build_llm()
     assert llm is not None
+    assert llm.model == "deepseek-v4.1-flash"
     assert llm.model == DEFAULT_MODEL
     assert llm.base_url == GO_OPENAI_BASE_URL
     assert llm.additional_params["extra_headers"]["x-opencode-session"] == SESSION_HEADER
@@ -28,10 +30,10 @@ def test_build_llm_uses_go_endpoint_and_hy4_flash(monkeypatch):
     assert llm.additional_params["extra_body"]["reasoning_effort"] == "low"
 
 
-@pytest.mark.parametrize("model", ["opencode-go/hy4-flash", "openai/hy4-flash"])
+@pytest.mark.parametrize("model", ["opencode-go/deepseek-v4.1-flash", "openai/deepseek-v4.1-flash"])
 def test_build_llm_strips_provider_prefixes_from_model(monkeypatch, model):
     monkeypatch.setenv("OPENCODE_API_KEY", "test-key")
     monkeypatch.setenv("MODEL", model)
     llm = build_llm()
     assert llm is not None
-    assert llm.model == DEFAULT_MODEL
+    assert llm.model == "deepseek-v4.1-flash"

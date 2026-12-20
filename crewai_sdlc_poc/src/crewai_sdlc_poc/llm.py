@@ -5,7 +5,10 @@ import os
 from crewai import LLM
 
 GO_OPENAI_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
-DEFAULT_MODEL = "hy4-flash"
+# Use a non-reasoning model: hy4-flash repeatedly exhausted the 65,536-token
+# output budget on reasoning tokens for structured stage outputs, returning no
+# parseable content. deepseek-v4.1-flash is a non-reasoning Go model.
+DEFAULT_MODEL = "deepseek-v4.1-flash"
 SESSION_HEADER = "crewai-sdlc-e2e"
 
 
