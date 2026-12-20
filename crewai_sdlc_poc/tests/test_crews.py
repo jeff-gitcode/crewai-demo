@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from crewai import Crew
@@ -6,7 +7,12 @@ from crewai.utilities.string_utils import interpolate_only
 
 from crewai_sdlc_poc.agents import build_agents
 from crewai_sdlc_poc.crews.sdlc_crews import CrewStageRunner
-from crewai_sdlc_poc.tasks import RepairOutput, ReviewOutput, SourceFile
+from crewai_sdlc_poc.tasks import (
+    RepairOutput,
+    ReviewOutput,
+    SourceFile,
+    build_stage_tasks,
+)
 
 
 @pytest.fixture
@@ -57,3 +63,50 @@ def test_repeated_repair_and_review_kickoffs_receive_fresh_upstream_content(kick
     assert "EVIDENCE-v1" in first_repair and "EVIDENCE-v2" not in first_repair
     assert "IMPL-v3" in second_repair and "IMPL-v2" not in second_repair
     assert "EVIDENCE-v2" in second_repair and "EVIDENCE-v1" not in second_repair
+
+
+@pytest.fixture
+def task_descriptions() -> tuple[str, str]:
+    """Return the raw implementation and repair task descriptions."""
+    with patch(
+        "crewai_sdlc_poc.tasks.Task",
+        side_effect=lambda **kwargs: SimpleNamespace(**kwargs),
+    ):
+        tasks = build_stage_tasks(build_agents(None))
+    return tasks.implementation.description, tasks.repair.description
+
+
+def test_implementation_prompt_requires_lint_clean_code(task_descriptions):
+    implementation, _ = task_descriptions
+
+    for guidance in (
+        "undefined",
+        "ErrorResponse",
+        "RequestValidationError",
+        "ValidationError",
+        "unused imports",
+        "collections.abc",
+        "X | None",
+        "self-contained",
+        "ruff check --extend-ignore EXE002 .",
+        "pytest -q",
+    ):
+        assert guidance in implementation, f"implementation prompt missing: {guidance}"
+
+
+def test_repair_prompt_requires_fixing_all_ruff_findings(task_descriptions):
+    _, repair = task_descriptions
+
+    for guidance in (
+        "F821",
+        "F401",
+        "UP035",
+        "UP045",
+        "undefined",
+        "unused imports",
+        "collections.abc",
+        "X | None",
+        "complete corrected",
+        "weaken",
+    ):
+        assert guidance in repair, f"repair prompt missing: {guidance}"
