@@ -39,3 +39,21 @@ test('toAllureResult maps a finished e2e result with steps and attachments', () 
   assert.ok(allure.start < allure.stop);
   assert.ok(allure.labels.some((label) => label.name === 'tag' && label.value === 'journey'));
 });
+
+test('toAllureResult derives name from titlePath when title is absent', () => {
+  const result = {
+    id: 'run:1',
+    status: 'passed',
+    file: 'tests/todo-journey.e2e.ts',
+    titlePath: ['todo CRUD journey'],
+    attempts: [{
+      status: 'passed',
+      startedAt: '2026-12-20T02:00:00.000Z',
+      durationMs: 5000,
+      steps: [],
+    }],
+  };
+  const allure = toAllureResult(result);
+  assert.equal(allure.name, 'todo CRUD journey');
+  assert.ok(allure.fullName.includes('todo CRUD journey'));
+});

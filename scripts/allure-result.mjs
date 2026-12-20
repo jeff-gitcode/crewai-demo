@@ -26,11 +26,13 @@ export function toAllureResult(result, { attachments = [], redact = (text) => te
       };
     });
   const titlePath = result?.titlePath ?? [];
-  const fullName = [result?.file, ...titlePath].filter(Boolean).join(' > ');
+  const fullName = titlePath.length > 0
+    ? [result?.file, ...titlePath].filter(Boolean).join(' > ')
+    : [result?.file, result?.title].filter(Boolean).join(' > ');
   return {
     uuid: safeId(result?.id),
     historyId: safeId(fullName),
-    name: redact(String(result?.title ?? 'test')),
+    name: redact(String(titlePath.at(-1) ?? result?.title ?? 'test')),
     fullName: redact(fullName),
     status: mapAllureStatus(result?.status ?? attempt.status),
     stage: 'finished',
