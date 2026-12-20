@@ -23,6 +23,7 @@ def test_build_llm_uses_go_endpoint_and_hy4_flash(monkeypatch):
     assert llm.additional_params["extra_headers"]["x-opencode-session"] == SESSION_HEADER
     assert llm.additional_params["extra_headers"]["User-Agent"] == "crewai-sdlc-poc/1.0"
     assert llm.temperature == 0
+    assert llm.reasoning_effort == "low"
 
 
 @pytest.mark.parametrize("model", ["opencode-go/hy4-flash", "openai/hy4-flash"])

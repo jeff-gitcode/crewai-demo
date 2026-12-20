@@ -25,4 +25,5 @@ def build_llm() -> LLM | None:
             "User-Agent": "crewai-sdlc-poc/1.0",
         },
         temperature=0,
+        reasoning_effort="low",
     )
