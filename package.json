@@ -10,14 +10,14 @@
     "@e2e-dev/html-reporter": "^0.0.4",
     "@e2e-dev/web": "^0.17.2",
     "ai": "^7.1.15",
-    "allure-commandline": "^2.46.2",
+    "allure": "^3.34.1",
     "e2e": "^0.26.1",
     "ffmpeg-static": "^5.3.0",
     "zod": "^4.1.8"
   },
   "scripts": {
     "test:e2e": "e2e run --exclude-tag live_sdlc",
-    "test:e2e:live": "e2e run tests/crewai-sdlc-journey.e2e.ts --video on",
+    "test:e2e:live": "e2e run tests/crewai-sdlc-journey.e2e.ts",
     "report:allure": "allure generate allure-results --clean -o allure-report",
     "verify:journey": "npm run test:e2e && npm run report:allure"
   }

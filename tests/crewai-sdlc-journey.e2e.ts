@@ -10,6 +10,8 @@ import { promisify } from 'node:util';
 import { test } from '@e2e-dev/web';
 import { expect, unique } from 'e2e';
 
+import { startSdlcDashboard } from './sdlc-dashboard';
+
 const execFileAsync = promisify(execFile);
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -207,7 +209,7 @@ function isTransientModelFailure(error: unknown): boolean {
 
 test(
   'CrewAI SDLC journey builds and serves a Todo API',
-  { tags: ['live_sdlc'], timeout: 3_600_000 },
+  { tags: ['live_sdlc'], timeout: 3_600_000, video: 'off' },
   async ({ app, agent, browser, request }) => {
     if (!process.env.OPENAI_API_KEY) {
       throw new Error('OPENAI_API_KEY is required for the live CrewAI SDLC journey');
@@ -222,8 +224,14 @@ test(
 
     let generatedServer: ChildProcess | undefined;
     let serverError: Error | undefined;
+    let currentRoot = stateRoot;
+    const dashboard = await startSdlcDashboard(() => currentRoot);
 
     try {
+      // Show the live workflow (real state + artifacts) while the CLI runs, then
+      // navigate to the generated app's Swagger UI in the same recording.
+      await app.open(dashboard.url);
+      await app.startRecording({ name: 'sdlc-workflow' });
       const results: Record<string, CliReport> = {};
       let workflowId = '';
       let workflowDir = '';
@@ -250,6 +258,7 @@ test(
       for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
         const attemptRoot = attempt === 1 ? stateRoot : `${stateRoot}-retry-${attempt}`;
         const attemptReports = attempt === 1 ? reportsDir : join(attemptRoot, 'reports');
+        currentRoot = attemptRoot;
         for (const key of Object.keys(results)) delete results[key];
         try {
           await test.step('Start the CrewAI workflow', async () => {
@@ -445,6 +454,7 @@ test(
             'then click Execute.',
           { params: { path: itemPath, todoId } },
         );
+        await app.stopRecording();
 
         // Delete through the generated HTTP API and confirm it is gone.
         const deleteResponse = await request.delete(`${baseUrl}${itemUrl(itemPath, created.id)}`);
@@ -525,6 +535,7 @@ test(
       if (generatedServer && generatedServer.exitCode === null) {
         generatedServer.kill();
       }
+      await dashboard.close();
     }
   },
 );

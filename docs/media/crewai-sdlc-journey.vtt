@@ -1,0 +1,146 @@
+WEBVTT
+
+1
+00:00:00.300 --> 00:00:09.350
+CrewAI SDLC live run. The CLI starts a resumable Flow and stores workflow state in workflow.json.
+
+2
+00:00:09.400 --> 00:00:15.550
+Product Owner agent turns the objective into testable requirements and acceptance criteria.
+
+3
+00:00:15.800 --> 00:00:22.350
+It runs as a single-task CrewAI crew and records structured output in requirements.md.
+
+4
+00:00:22.500 --> 00:00:29.350
+The Flow passes upstream artifacts explicitly to each stage, not through shared agent memory.
+
+5
+00:00:29.700 --> 00:00:36.950
+Software Architect agent designs REST endpoints, data models, and error handling from the requirements.
+
+6
+00:00:37.000 --> 00:00:45.450
+The design is validated against endpoint contracts, including 404 and 422 error handling.
+
+7
+00:00:45.500 --> 00:00:51.450
+Each stage rebuilds its tasks and crew so earlier outputs never leak between stages.
+
+8
+00:00:51.500 --> 00:00:57.050
+Generated design output is written to design.md as a workflow artifact.
+
+9
+00:00:58.000 --> 00:01:04.950
+When the architecture is ready, the Flow pauses for human architecture approval before implementation.
+
+10
+00:01:09.300 --> 00:01:15.150
+Human gate: architecture approval is recorded, unlocking implementation.
+
+11
+00:01:15.200 --> 00:01:22.350
+Implementation stage: Backend Developer agent writes the FastAPI Todo app source files.
+
+12
+00:01:22.400 --> 00:01:28.950
+It returns main.py and package files with Pydantic models and in-memory Todo storage.
+
+13
+00:01:30.000 --> 00:01:36.150
+Prompts demand lint-clean Python, while the Flow verifies results with real tools.
+
+14
+00:01:37.000 --> 00:01:42.350
+The developer's files are written into the workflow app directory as artifacts.
+
+15
+00:01:57.000 --> 00:02:07.350
+QA Engineer agent writes pytest tests covering success responses, 404 unknown ids, and 422 invalid input.
+
+16
+00:02:07.400 --> 00:02:13.350
+Each acceptance criterion maps to at least one test, stored beside the app.
+
+17
+00:02:20.000 --> 00:02:25.850
+With implementation and tests in place, the Flow routes to validation and review.
+
+18
+00:02:28.500 --> 00:02:36.250
+Validation runs real commands: compileall, Ruff lint, pytest, and a readiness probe on the generated app.
+
+19
+00:02:37.500 --> 00:02:44.750
+A check fails, so the developer agent repairs from the real command evidence, retry one of three.
+
+20
+00:02:47.000 --> 00:02:53.350
+Bounded repair allows three attempts; repeated failures escalate to human intervention.
+
+21
+00:02:56.000 --> 00:03:02.250
+Repair returns corrected full files, and the implementation artifacts are updated.
+
+22
+00:03:06.000 --> 00:03:13.650
+The repair loop repeats until compileall, Ruff, pytest, and readiness succeed, or the budget is exhausted.
+
+23
+00:03:17.000 --> 00:03:21.350
+The repaired files are written and the same four checks run again.
+
+24
+00:03:23.500 --> 00:03:32.350
+Validation passes after one repair. Code Reviewer agent now checks quality, security, and requirement coverage.
+
+25
+00:03:32.400 --> 00:03:38.250
+Findings are classified as blocking, major, or minor with a location.
+
+26
+00:03:39.000 --> 00:03:44.250
+The reviewer verifies that tests cover every approved acceptance criterion.
+
+27
+00:03:47.000 --> 00:03:51.250
+The review summary and findings are saved in workflow state.
+
+28
+00:04:06.000 --> 00:04:11.350
+With no blocking findings, the Flow pauses for final human approval.
+
+29
+00:04:15.800 --> 00:04:20.750
+Human gate: final approval is recorded for the completed build.
+
+30
+00:04:20.900 --> 00:04:28.850
+Completion checks confirm both approvals, generated source files, passing tests, readiness, and a clean review.
+
+31
+00:04:28.900 --> 00:04:31.950
+Workflow state becomes completed.
+
+32
+00:04:33.200 --> 00:04:38.950
+Now the generated app is served and Swagger UI opens with the approved CRUD endpoints.
+
+33
+00:04:40.500 --> 00:04:47.950
+The test creates a todo through the API, then lists, reads, updates, and deletes it.
+
+34
+00:04:48.000 --> 00:04:54.850
+The CrewAI browser agent drives Swagger UI to list todos and read the updated record on screen.
+
+35
+00:04:57.000 --> 00:05:02.650
+The journey ends with the record deleted and the updated response visible in Swagger UI.
+
+36
+00:05:03.500 --> 00:05:09.650
+Both human gates, real validation, and the generated API are verified end to end.
+

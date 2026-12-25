@@ -7,6 +7,8 @@ A personal software-delivery workspace that combines CrewAI, Copilot custom skil
 - [GitHub repository](https://github.com/jeff-gitcode/crewai-demo)
 - [GitHub Kanban project](https://github.com/users/jeff-gitcode/projects/2)
 - [Documentation](docs/)
+- [Journey video](docs/media/crewai-sdlc-journey.mp4)
+- [Allure report screenshot](docs/media/allure-report.png)
 - [Jeff project skills](.github/skills/)
 - [External project skills](.github/external-skills/)
 
@@ -138,20 +140,41 @@ Prepare ECS deployment for review, but stop before apply.
 
 Cloud deployment and infrastructure mutation require explicit authorization. Infrastructure apply, credential creation, image publishing, registry mutation, AWS mutation, and deployment stop until Jeff approves them separately.
 
-## Recorded journey, subtitles, and Allure report
+## Recorded journey video and Allure report
+
+The recorded live CrewAI SDLC journey (5m 09s) shows the real Flow through both human
+approval gates, validation and bounded repair, code review, completion, and the generated
+Todo API's Swagger UI. The checked-in recording is narrated with burned-in explanatory
+subtitles (36 cues) and voiceover:
+
+<video controls width="100%" src="docs/media/crewai-sdlc-journey.mp4"></video>
+
+- [Narrated video with burned-in subtitles and voice](docs/media/crewai-sdlc-journey.mp4)
+- [Captioned video with soft `mov_text` subtitles](docs/media/crewai-sdlc-journey-captioned.mp4)
+- [WebVTT subtitles](docs/media/crewai-sdlc-journey.vtt)
+
+![Allure 3 report](docs/media/allure-report.png)
+
+The Allure 3 report records the journey as one passed test with six steps and four
+attachments (WebM video, WebVTT subtitles, captioned MP4, narrated MP4):
 
 ```bash
-npm run test:e2e        # records Todo CRUD journey with video and step captions
-npm run report:allure   # writes allure-report/index.html
-npm run verify:journey  # both commands in order
+npm run test:e2e        # deterministic Swagger UI Todo journeys with video and step captions
+npm run test:e2e:live   # real CrewAI SDLC journey (needs OPENAI_API_KEY; spends credits)
+npm run report:allure   # builds the Allure 3 report in allure-report/
+npm run verify:journey  # deterministic e2e + Allure report
+npx allure open allure-report  # serve and view the Allure 3 report
 ```
 
-The e2e reporter writes WebVTT from `test.step` timings into `allure-results/` alongside the copied video and emits Allure
-results with the same step names. Open `allure-report/index.html` locally. Upload
-`.e2e/results/`, `allure-results/`, and `allure-report/` together in CI and gate the job on
-the e2e exit code. Videos mask nothing; keep secrets out of the journey. `allure generate --clean`
-only cleans the output directory, so delete `allure-results/` before a fresh recording if a
-previous run had tests that no longer exist.
+The e2e reporter writes WebVTT from `test.step` timings into `allure-results/` alongside the
+copied video, muxes a captioned MP4 with embedded `mov_text` subtitles, and builds a narrated
+MP4 with burned-in subtitles plus synthesized voiceover (`scripts/narrate-video.mjs`, Windows
+`System.Speech` voice `Microsoft Zira Desktop`; skipped gracefully elsewhere). View the report
+with `npx allure open allure-report` (Allure 3). Upload `.e2e/results/`, `allure-results/`,
+and `allure-report/` together in CI and gate the job on the e2e exit code. Videos mask
+nothing; keep secrets out of the journey. `allure generate --clean` only cleans the output
+directory, so delete `allure-results/` before a fresh recording if a previous run had tests
+that no longer exist.
 
 ## Real CrewAI SDLC journey
 
@@ -174,9 +197,14 @@ e2e `opencodeConsole` login from `e2e.config.ts`. The run spends real model cred
 takes several minutes. No key is written to any file or report: the test maps
 `OPENAI_API_KEY` into the subprocess environment only. The journey passes the Todo API
 contract as the objective and verifies the generated app through its HTTP API and
-agent-driven Swagger UI. Its artifacts are `allure-results/<id>-video.webm`,
-`<id>-subtitles.vtt`, `<id>-captioned.mp4` (embedded `mov_text` subtitles), and
-`<id>-result.json`, plus `allure-report/index.html`.
+agent-driven Swagger UI. The video is a continuous recording of a read-only live dashboard
+(`tests/sdlc-dashboard.ts`) that mirrors `workflow.json` and the artifacts during the CLI
+workflow — stages, approval gates, validation, review — followed by the generated app's
+Swagger UI. Its artifacts are `allure-results/<id>-video.webm`, `<id>-subtitles.vtt`,
+`<id>-captioned.mp4` (embedded `mov_text` subtitles), `<id>-narrated.mp4` (burned-in
+subtitles plus synthesized voiceover, built on Windows with the System.Speech voice
+`Microsoft Zira Desktop`), and `<id>-result.json`, plus `allure-report/index.html`. The
+latest recorded journey is copied to `docs/media/` for this README.
 
 ## Kanban
 
@@ -202,6 +230,9 @@ The `docs/` directory contains:
 | `code delivery skill.txt` | Code-delivery skill architecture |
 | `code-sdlc.md` | Full software-discovery and software-architect platform vision |
 | `todo-api-sdlc-flow.md` | Reduced implementation lifecycle for a Python Todo API |
+| `poc-operator-user-journey.md` | Operator-focused architecture, runbook, and verification journey |
+| `media/` | Recorded journey video (narrated + captioned), WebVTT subtitles, and Allure report screenshot |
+| `plans/` | E2E, video, captions, and testing design plans |
 | `experience.md` | Lessons learned from skill generation and GitHub Projects setup |
 
 ## Repository Principles

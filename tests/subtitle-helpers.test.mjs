@@ -52,3 +52,19 @@ test('buildVtt flattens a multi-line label to one line', () => {
   assert.doesNotMatch(vtt, /First line\r?\n/);
   assert.match(vtt, /2\n00:00:01\.000 --> 00:00:01\.500\nNext cue/);
 });
+
+test('buildVtt drops steps before a late span recording and clips an in-flight step to zero', () => {
+  const vtt = buildVtt({
+    videoStartedAt: '2026-12-20T02:00:10.000Z',
+    steps: [
+      { api: 'test.step', label: 'Start the workflow', startedAt: '2026-12-20T02:00:00.000Z', durationMs: 5000 },
+      { api: 'test.step', label: 'Approve architecture', startedAt: '2026-12-20T02:00:05.000Z', durationMs: 1000 },
+      { api: 'test.step', label: 'Use the generated Todo API', startedAt: '2026-12-20T02:00:08.000Z', durationMs: 10000 },
+      { api: 'test.step', label: 'Inspect the response', startedAt: '2026-12-20T02:00:12.000Z', durationMs: 2000 },
+    ],
+  });
+  assert.doesNotMatch(vtt, /Start the workflow|Approve architecture/);
+  assert.match(vtt, /1\n00:00:00\.000 --> 00:00:02\.000\nUse the generated Todo API/);
+  assert.match(vtt, /2\n00:00:02\.000 --> 00:00:04\.000\nInspect the response/);
+  assert.equal((vtt.match(/--> /g) ?? []).length, 2);
+});

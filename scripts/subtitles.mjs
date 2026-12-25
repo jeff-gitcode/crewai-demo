@@ -12,17 +12,29 @@ function escapeText(text) {
 }
 
 export function buildVtt({ videoStartedAt, steps }) {
-  const beats = (steps ?? []).filter(
-    (step) => step?.api === 'test.step' && step.startedAt && !Number.isNaN(Date.parse(step.startedAt)),
-  );
-  if (!videoStartedAt || beats.length === 0) return '';
+  if (!videoStartedAt) return '';
   const t0 = Date.parse(videoStartedAt);
   if (Number.isNaN(t0)) return '';
+  const beats = (steps ?? [])
+    .filter(
+      (step) => step?.api === 'test.step' && step.startedAt && !Number.isNaN(Date.parse(step.startedAt)),
+    )
+    // A span recording (app.startRecording) starts after earlier test steps ended.
+    // Keep only steps whose interval overlaps the recording; a step still running
+    // when recording starts stays in, clipped to the recording's start.
+    .filter((step) => {
+      const duration = Number.isFinite(step.durationMs) ? Math.max(0, step.durationMs) : 0;
+      return Date.parse(step.startedAt) + duration > t0;
+    });
+  if (beats.length === 0) return '';
   const cues = beats.map((step, index) => {
-    const start = Math.max(0, Date.parse(step.startedAt) - t0);
+    const stepStart = Date.parse(step.startedAt);
+    const start = Math.max(0, stepStart - t0);
     const next = beats[index + 1];
-    const rawEnd = next ? Date.parse(next.startedAt) - t0 : start + (step.durationMs ?? 1000);
-    const end = Math.max(start + 1, Number.isFinite(rawEnd) ? rawEnd : start + 1000);
+    const duration = Number.isFinite(step.durationMs) ? Math.max(0, step.durationMs) : 0;
+    const ownEnd = stepStart < t0 ? Math.max(start + 1, stepStart + duration - t0) : start + Math.max(duration, 1);
+    const rawEnd = next ? Date.parse(next.startedAt) - t0 : ownEnd;
+    const end = Math.max(start + 1, rawEnd);
     return `${index + 1}\n${timestamp(start)} --> ${timestamp(end)}\n${escapeText(step.label)}\n`;
   });
   return `WEBVTT\n\n${cues.join('\n')}`;

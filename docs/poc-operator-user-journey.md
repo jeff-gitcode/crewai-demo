@@ -7,9 +7,10 @@ execution report.
 
 **Framing:** the orchestration is a deterministic CrewAI `Flow`. Five agents produce
 structured stage outputs; the Flow makes every pass/fail decision with deterministic tools.
-Human approval gates cannot be bypassed. Without a provider credential the agents are
-fakes; the CLI, state persistence, validators, Docker image, and API server are real. The
-POC verdict remains **NOT COMPLETE** until a real LLM kickoff is proven.
+Human approval gates cannot be bypassed. The CLI, state persistence, validators, Docker
+image, and API server are real, and a real LLM kickoff is proven by the recorded
+`tests/crewai-sdlc-journey.e2e.ts` journey on `deepseek-v4.1-flash` (2026-12-25). The POC
+verdict is **COMPLETE on real LLM E2E evidence** (see `crewai_sdlc_poc/docs/execution-report.md`).
 
 ---
 
@@ -22,7 +23,7 @@ Objective ("Build a Todo REST API")
    +-- Flow architecture stage  -> design.md
    +-- HUMAN GATE: architecture approval
    +-- implementation stage     -> app/main.py
-   +-- QA stage                 -> app/test_main.py
+   +-- QA stage                 -> app/test_*.py
    +-- validation (compileall, Ruff, pytest, readiness)
    +-- bounded repair (max 3) on real failure evidence
    +-- code review -> blocking findings return to repair
@@ -58,6 +59,15 @@ has a role, a goal, a backstory, `allow_delegation=False`, and an optional `llm`
 `CrewStageRunner` (`crews/sdlc_crews.py`) rebuilds tasks and crews on **every** kickoff and
 runs one single-task sequential crew per stage. `repair()` uses a developer-only crew. This
 is what keeps earlier task output out of later stages.
+
+The stage LLM comes from `llm.py` (`build_llm()`): when `OPENCODE_API_KEY` is set it returns
+a CrewAI `LLM` against the OpenCode Console Go OpenAI-compatible endpoint
+(`https://opencode.ai/inference/go/openai/v1`) using `MODEL` or the non-reasoning default
+`deepseek-v4.1-flash`, `temperature=0`, low reasoning effort, and session headers
+(`x-opencode-session: crewai-sdlc-e2e`, `User-Agent: crewai-sdlc-poc/1.0`). Without the key
+it returns `None`, so agents use CrewAI's default LLM configuration — not a deterministic
+fake. Fake agents exist only in tests, which inject a fake `StageRunner` via `runner_factory`
+(`crewai_sdlc_poc/tests/e2e/fakes.py`, `_cli_entry.py`).
 
 ---
 
@@ -122,8 +132,8 @@ re-review implementation input, or repair evidence, then consumed.
 `error_details`, `artifact_paths`.
 
 - `StageStatus`: `requirements → architecture → implementation → qa → review → completed`.
-- `WorkflowStatus`: `pending`, `running`, `waiting_architecture_approval`,
-  `waiting_final_approval`, `completed`, `failed`.
+- `WorkflowStatus`: `pending`, `running`, `waiting_approval`,
+  `waiting_architecture_approval`, `waiting_final_approval`, `completed`, `failed`.
 - `ApprovalDecision`: `pending`, `approved`, `rejected`.
 - `advance_stage()` only allows one adjacent stage forward; `transition_status(COMPLETED)`
   requires the completed stage and final approval.
@@ -169,8 +179,13 @@ python -m pip install -e "crewai_sdlc_poc[dev]"
 copy crewai_sdlc_poc\.env.example crewai_sdlc_poc\.env
 ```
 
-Default mode has no provider credential: agents are deterministic fixtures. For a real run
-set `MODEL` and one provider key in `.env` (never commit it).
+`build_llm()` reads the process environment: set `OPENCODE_API_KEY` to enable real CrewAI
+LLMs, and optionally `MODEL` (default `deepseek-v4.1-flash`). Without `OPENCODE_API_KEY` it
+returns `None` and CrewAI uses its default LLM configuration — deterministic fake agents
+exist only in tests, which inject a fake `StageRunner`. `.env.example` lists placeholders
+for `MODEL`, the Docker validation image, provider keys, and Langfuse; the POC CLI path does
+not load `crewai_sdlc_poc/.env` itself (and `OPENCODE_API_KEY` is not in the example file),
+so export the variables in the shell that runs the CLI. Never commit real credentials.
 
 Build the validation image (optional but recommended):
 
@@ -232,8 +247,27 @@ python -m crewai_sdlc_poc.cli status --workflow-id <id>
 type .sdlc-runs\<id>\workflow.json
 ```
 
-Key files: `requirements.md`, `design.md`, `app/main.py`, `app/test_main.py`, plus
+Key files: `requirements.md`, `design.md`, `app/main.py`, generated `app/test_*.py`, plus
 `crewai_sdlc_poc/reports/test-report.json` and `cli-command-evidence.json`.
+
+### 7.6 Run with the real LLM
+
+```powershell
+$env:OPENCODE_API_KEY = [Environment]::GetEnvironmentVariable('OPENCODE_API_KEY','User')
+# optional: $env:MODEL = 'deepseek-v4.1-flash'
+python -m crewai_sdlc_poc.cli start --objective "Build a Todo REST API"
+```
+
+The same `approve` / `reject` / `resume` sequence applies. Real runs spend model credits and
+take several minutes; the default pytest and `npm run test:e2e` suites never call an LLM.
+
+The recorded automated real-LLM journey uses the E2E runner's `OPENAI_API_KEY` and maps it
+to the CLI's `OPENCODE_API_KEY` (`tests/crewai-sdlc-journey.e2e.ts`):
+
+```powershell
+$env:OPENAI_API_KEY = [Environment]::GetEnvironmentVariable('OPENCODE_API_KEY','User')
+npm run test:e2e:live
+```
 
 ---
 
@@ -251,8 +285,10 @@ python -m uvicorn main:app --app-dir .sdlc-runs\<id>\app --host 127.0.0.1 --port
 ```
 
 The API exposes `GET/POST/PUT/DELETE /todos` and `/todos/{id}`, Pydantic validation, 404 and
-422 handling, in-memory storage, and Swagger UI at `/docs`. The automated E2E journey walks
-all of these operations.
+422 handling, in-memory storage, and Swagger UI at `/docs`. The deterministic E2E browser
+suite (`tests/todo-journey.e2e.ts`) walks the CRUD journey plus the 404 and 422 responses on
+the fallback app, and the live CrewAI SDLC journey (`tests/crewai-sdlc-journey.e2e.ts`)
+exercises the workflow-generated app through its HTTP API and agent-driven Swagger UI.
 
 ---
 
@@ -266,19 +302,35 @@ python -m compileall -q crewai_sdlc_poc/src crewai_sdlc_poc/tests
 python -m crewai_sdlc_poc.cli test-report
 ```
 
-Observed in this branch: default suite 198 passed / 1 skipped / 4 E2E deselected; E2E 4
-passed; `test-report` regenerated with `real_crewai_executed: false`.
+Observed in this branch (2026-12-25, `crewai_sdlc_poc/docs/execution-report.md`): host
+default suite **205 passed / 1 skipped / 4 E2E deselected** (206 collected, 210 total);
+opt-in CLI-subprocess E2E **4 passed** (`python -m pytest -m e2e -v`); `test-report`
+regenerated with `real_crewai_executed: false` (it covers the mocked/unit suite only);
+Docker validation suite 198 passed / 1 skipped (earlier closeout, image
+`crewai-sdlc-validation:local`). The default E2E selector excludes the `live_sdlc` tag.
 
 Recorded journey, subtitles, and Allure (browser-level, separate from the Python suite):
 
 ```bash
-npm run test:e2e        # Swagger UI Todo CRUD journey with video
-npm run report:allure   # allure-report/index.html
+npm run test:e2e        # deterministic Swagger UI Todo journeys (CRUD, 404, 422) with video (excludes live_sdlc)
+npm run report:allure   # builds the Allure 3 report in allure-report/
+npx allure open allure-report  # serve and view the Allure 3 report
 npm run verify:journey  # both in order
+npm run test:e2e:live   # real CrewAI SDLC journey (needs OPENAI_API_KEY; spends credits)
 ```
 
-The e2e reporter writes WebVTT from `test.step` timings into `allure-results/` alongside the
-copied video and emits Allure steps with the same names.
+The e2e reporter (`scripts/allure-reporter.mjs`) writes WebVTT from `test.step` timings into
+`allure-results/` alongside the copied video, muxes a captioned MP4 with embedded `mov_text`
+subtitles (`scripts/embed-subtitles.mjs`), and emits Allure steps with the same names. The
+live journey (`tests/crewai-sdlc-journey.e2e.ts`, `live_sdlc` tag) was verified on
+2026-12-25: 1 passed in 430.51s; real CrewAI Flow on `deepseek-v4.1-flash` through OpenCode
+Console Go reached `completed`; generated pytest 13 passed, Ruff clean, readiness passed,
+review blocking false; artifacts `<id>-video.webm`, `<id>-subtitles.vtt`,
+`<id>-captioned.mp4`, `<id>-narrated.mp4` (burned-in subtitles + synthesized voiceover),
+`<id>-result.json`, and the Allure result with 4 attachments.
+The video is a continuous recording of a read-only live dashboard (`tests/sdlc-dashboard.ts`)
+that mirrors `workflow.json` and artifacts during the CLI workflow — stages, approval gates,
+validation, review — followed by the generated app's Swagger UI.
 
 ---
 
@@ -294,7 +346,10 @@ copied video and emits Allure steps with the same names.
 | Validation/sandbox behavior | `crewai_sdlc_poc/src/crewai_sdlc_poc/tools/sandbox_tools.py` |
 | Approval/rejection | `crewai_sdlc_poc/src/crewai_sdlc_poc/tools/approval_tools.py` |
 | CLI commands | `crewai_sdlc_poc/src/crewai_sdlc_poc/cli.py` |
+| LLM factory/model/endpoint | `crewai_sdlc_poc/src/crewai_sdlc_poc/llm.py` |
 | Recorded browser journey | `tests/todo-journey.e2e.ts`, `e2e.config.ts`, `scripts/*.mjs` |
+| Live CrewAI journey | `tests/crewai-sdlc-journey.e2e.ts` |
+| Subtitles / embedded MP4 / Allure | `scripts/subtitles.mjs`, `scripts/embed-subtitles.mjs`, `scripts/allure-reporter.mjs` |
 
 Contributor workflow for changes: work in a branch/worktree, use `brainstorming` →
 `writing-plans` for design, TDD per task, spec and quality reviews, fresh verification, then
@@ -311,15 +366,25 @@ a PR. Cloud deployment, image publishing, and credential creation require explic
 | Docker exit 125/126/127 | Infrastructure/tool failure; recorded as `TOOL_FAILURE`, no repair. Set `ALLOW_HOST_SANDBOX_TESTS=true` with Docker absent. |
 | `PermissionError` on `workflow.json` | Transient Windows file lock; retry the CLI command. |
 | Stale `allure-results/` | `allure generate --clean` clears only the output dir; delete `allure-results/` before a fresh recording. |
-| Live test skipped | `CREWAI_LIVE_TEST=true`, `MODEL`, and a provider credential are all required. |
+| Pytest live test skipped | `CREWAI_LIVE_TEST=true`, `MODEL`, and a provider credential are all required; the recorded real-LLM evidence is the `live_sdlc` E2E journey. |
+| Live journey fails `OPENAI_API_KEY is required` | Export the key before `npm run test:e2e:live`; the test maps `OPENAI_API_KEY` to the CLI's `OPENCODE_API_KEY`. |
+| Stage returns empty / no structured output | Reasoning models (e.g. `hy4-flash`) can exhaust the 65,536-token output budget; use the default non-reasoning `deepseek-v4.1-flash`. |
+| Docker validation missing Ruff/pytest/FastAPI | Set `CREWAI_VALIDATION_DOCKER_IMAGE=crewai-sdlc-validation:local`; the bare `python:3.13-slim` image lacks tooling. |
 | Workflow pauses unexpectedly | Check `workflow.json` approvals; use `approve`/`reject` then `resume`. |
 
 ---
 
 ## 12. Honest limitations
 
-- No real LLM kickoff has run in this environment; the POC is **NOT COMPLETE**.
-- `generated_todo_app/` is a deterministic fallback, not agent-produced code.
-- Structured outputs and real agent tool use against a live model are untested.
-- Langfuse trace delivery to a live instance is untested (tests use fakes).
+- Real LLM evidence is the `live_sdlc` E2E journey (2026-12-25, `deepseek-v4.1-flash`,
+  OpenCode Console Go); the separate pytest `live_crewai` opt-in test still skips without
+  `CREWAI_LIVE_TEST=true`, `MODEL`, and a provider credential.
+- `generated_todo_app/` is a deterministic fallback, not agent-produced code; the live
+  journey's generated app comes from a real run.
+- Langfuse trace delivery to a live instance is untested (tracing tests use fakes; the
+  smoke check is provider-free).
+- The default Docker sandbox image (`python:3.13-slim`) lacks validation tooling unless
+  `CREWAI_VALIDATION_DOCKER_IMAGE` selects `crewai-sdlc-validation:local`.
+- A live LLM run takes several minutes and spends model credits; it is excluded from the
+  default `npm run test:e2e` via the `live_sdlc` tag.
 - Cloud deployment is out of scope.

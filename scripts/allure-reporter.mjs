@@ -5,6 +5,7 @@ import ffmpegPath from 'ffmpeg-static';
 
 import { toAllureResult } from './allure-result.mjs';
 import { embedSubtitles } from './embed-subtitles.mjs';
+import { narrateVideo } from './narrate-video.mjs';
 import { buildVtt } from './subtitles.mjs';
 
 function safeId(id) {
@@ -26,6 +27,8 @@ export const allureReporter = {
   ffmpegPath,
   // Optional process-runner override, forwarded to embedSubtitles for testing.
   spawn: undefined,
+  // Overridable narration builder, forwarded the video and VTT paths.
+  narrate: narrateVideo,
   async onRunFinished(run, signal) {
     const resultsDir = path.join(run.projectRoot, 'allure-results');
     await fs.mkdir(resultsDir, { recursive: true });
@@ -62,6 +65,22 @@ export const allureReporter = {
           });
           if (captioned) {
             attachments.push({ name: 'journey video with subtitles', type: 'video/mp4', source: captionedName });
+            const narratedName = videos.length > 1 ? `${id}-narrated-${index}.mp4` : `${id}-narrated.mp4`;
+            const narrate = allureReporter.narrate ?? narrateVideo;
+            const narrated = await narrate({
+              ffmpegPath: allureReporter.ffmpegPath ?? ffmpegPath,
+              videoPath: videoSource,
+              vttPath: path.join(resultsDir, vttName),
+              outputPath: path.join(resultsDir, narratedName),
+              spawn: allureReporter.spawn,
+            });
+            if (narrated) {
+              attachments.push({
+                name: 'journey video with subtitles and voice',
+                type: 'video/mp4',
+                source: narratedName,
+              });
+            }
           }
         }
       }
