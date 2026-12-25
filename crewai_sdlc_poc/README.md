@@ -133,14 +133,17 @@ skips and the POC remains BLOCKED for real LLM evidence.
 ## Verification status and known limitations
 
 See `docs/execution-report.md` for the fresh closeout evidence. Summary: the host suite
-(198 passed, 1 skipped, with 4 E2E tests deselected by default), the Docker suite (198 passed,
-1 skipped, from the earlier closeout), the opt-in E2E suite (4 passed), Ruff, `compileall`,
-the API smoke check, and real CrewAI object construction pass, but the POC is **not marked
-complete**.
+(205 passed, 1 skipped, with 4 E2E tests deselected by default), the opt-in E2E suite
+(4 passed), the real-LLM E2E journey (1 passed, 7m12s, real CrewAI Flow through completion),
+Ruff, `compileall`, and the API smoke check pass. The POC is **complete on real LLM
+evidence** from the `live_sdlc` journey.
 
-- A real LLM kickoff has not run: no provider credential was available. Structured
-  outputs and tool use against a real model are untested. The opt-in live test skips
-  without `CREWAI_LIVE_TEST=true`, `MODEL`, and a provider credential.
+- Real LLM kickoff has run through the real CrewAI Flow: the `live_sdlc` E2E journey
+  completed requirements, architecture approval, implementation, QA tests, validation
+  (Ruff clean, generated pytest 13 passed, readiness passed), review (no blocking
+  findings), final approval and completion, then CRUD against the generated API. The
+  separate opt-in pytest live test still skips without `CREWAI_LIVE_TEST=true`, `MODEL`,
+  and a provider credential.
 - Docker validation passes when `CREWAI_VALIDATION_DOCKER_IMAGE` points at the image
   built by `build-validation-image.ps1` (default: `crewai-sdlc-validation:local`).
   The bare `python:3.13-slim` sandbox still lacks Ruff/pytest/FastAPI; Docker 125/126/127

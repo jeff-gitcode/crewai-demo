@@ -153,6 +153,28 @@ the e2e exit code. Videos mask nothing; keep secrets out of the journey. `allure
 only cleans the output directory, so delete `allure-results/` before a fresh recording if a
 previous run had tests that no longer exist.
 
+## Real CrewAI SDLC journey
+
+The real-LLM E2E journey runs the actual CrewAI Flow with OpenCode Console Go
+(`deepseek-v4.1-flash`), approves both gates, and drives the generated Todo API and
+Swagger UI:
+
+```powershell
+$key = [Environment]::GetEnvironmentVariable('OPENCODE_API_KEY','User')
+$env:OPENAI_API_KEY = $key
+npx e2e run tests/crewai-sdlc-journey.e2e.ts --video on
+```
+
+The CLI LLM factory reads `OPENCODE_API_KEY` and uses the Go OpenAI-compatible endpoint,
+defaulting to the non-reasoning `deepseek-v4.1-flash` model; the browser agent uses the
+e2e `opencodeConsole` login from `e2e.config.ts`. The run spends real model credits and
+takes several minutes. No key is written to any file or report: the test maps
+`OPENAI_API_KEY` into the subprocess environment only. The journey passes the Todo API
+contract as the objective and verifies the generated app through its HTTP API and
+agent-driven Swagger UI. Its artifacts are `allure-results/<id>-video.webm`,
+`<id>-subtitles.vtt`, `<id>-captioned.mp4` (embedded `mov_text` subtitles), and
+`<id>-result.json`, plus `allure-report/index.html`.
+
 ## Kanban
 
 The project is connected to GitHub Project #2.
