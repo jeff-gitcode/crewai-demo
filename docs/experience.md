@@ -44,3 +44,13 @@
 - Two-stage task reviews (spec compliance, then code quality) catch different defects: spec review catches missing requirements, quality review catches vacuous tests and schema mismatches. Fix findings with the same implementer, then re-review.
 - Write the design doc and plan before implementation, and keep them updated when code must deviate. A design that says "subtitles next to the video" must be corrected when the reporter actually writes them into `allure-results/`.
 - No completion claim without fresh verification output: unit tests, E2E tests, report generation, artifact inspection, and secret scan all need to be run and read before reporting success.
+
+## Journey Video, Allure 3, and Prompt Lessons (2026-12-25)
+
+- Graph indexes are per worktree and OS. A GitNexus index built under WSL is `foreign` on Windows; `gitnexus analyze --force --index-only` rebuilds it, and `detect-changes` needs an owned index. CodeGraph needs `codegraph init` in each worktree; root indexes exclude `.worktrees`.
+- E2E video records the browser, not CLI/headless work. Attempt-wide video was blank for 3m46s during the CrewAI CLI run; `video: 'off'` plus `app.startRecording()` after `app.open()` (or a read-only live dashboard of `workflow.json` and artifacts) makes the recording meaningful.
+- Keep retry attempts out of recorded `test.step` beats. An internal retry loop produced a 19m video, repeated subtitle cues, and red failed steps in Allure even though the test passed. Use a repo-local `E2E_SDLCT_STATE_ROOT` on Windows; `%TEMP%` ACLs and transient `os.replace` `WinError 5` locks are known flakes.
+- Allure 2 (`allure-commandline`) and Allure 3 (`allure`) are different packages; removing one can remove the shared `.bin/allure` link until `npm install`. Allure 3 reads classic `allure-results` JSON; `allure generate <results> --clean -o <out>` works, and `--clean` only clears the output directory, not `allure-results/`.
+- `mov_text` soft subtitles are invisible in HTML5/Allure previews. Burn ASS subtitles with ffmpeg's `ass` filter and add TTS voiceover via Windows `System.Speech` (pass text through env vars, not command-line interpolation). Verify with ffmpeg frame extraction and `volumedetect`.
+- Relative `<video>` tags do not render reliably in markdown/GitHub. A 640×360, 2 fps GIF preview (`palettegen`/`paletteuse`) was 2.1 MB for the 5m journey and embeds universally; keep MP4/VTT links as downloads.
+- Stage explicit paths when committing; do not sweep unrelated untracked directories. Never commit `.env`; `.env.example` templates are allowed by `!.env.example` and must be scanned for secret patterns.

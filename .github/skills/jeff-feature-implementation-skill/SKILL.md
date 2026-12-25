@@ -36,6 +36,7 @@ Deliver repository changes as a traceable package rather than as direct, unguide
    - Update or add focused tests that cover the behavior and meaningful edge cases.
    - Run the smallest test or build command covering the change, then escalate only when needed.
    - Verify the exact acceptance criteria and required output shape.
+   - When changing media, reporting, or generated artifacts, verify the rendered output itself (browser screenshot, video frame extraction, audio `volumedetect`, Allure report page) — not just test exit codes.
    - Never describe a change as passing without command evidence.
 
 6. **Review**

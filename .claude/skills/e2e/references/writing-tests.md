@@ -600,6 +600,14 @@ as the browser encodes them in paths, queries, and fragments. For example,
 a query apostrophe in an HTTP URL matches `%27`. Full reference:
 docs/reference/web.mdx.
 
+## Recording and media
+
+- Attempt-wide video records the browser from test start. For CLI/headless phases, set `video: 'off'` on the test and call `app.startRecording()` after `app.open()` (or show a read-only live dashboard of real state) so the video is not blank. A test's `video` option overrides `--video`.
+- Keep retry attempts out of recorded `test.step` beats: a retry loop inside a test marks failed steps in Allure and repeats subtitle cues. Isolate retries or keep them outside recorded steps.
+- `mov_text` soft subtitles are invisible in HTML5/Allure previews; burn ASS subtitles for visible captions. Verify media with ffmpeg frame extraction and `volumedetect`, not just file existence.
+- On Windows, use a repo-local writable state root for long live runs; `%TEMP%` ACLs and transient `os.replace` `WinError 5` locks are known flakes.
+- For README video embeds, use a GIF preview (`palettegen`/`paletteuse`) plus MP4/VTT links; relative `<video>` tags do not render reliably.
+
 ## Habits
 
 - Prefer user-visible names (roles, labels, text) over `browser.locator` or `getByTestId` (last resort).

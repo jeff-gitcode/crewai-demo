@@ -208,6 +208,7 @@ Before concluding an investigation:
 - [ ] Checked related pull requests or stated none were available
 - [ ] Compared recent changes for regressions
 - [ ] Verified ownership only when useful and available
+- [ ] Confirmed the GitNexus index is `owned` for the current worktree/OS (or reindexed with `--force --index-only`); CodeGraph initialized per worktree; reported `foreign`/empty/`UNKNOWN` as unresolved
 - [ ] Distinguished evidence from inference
 - [ ] Identified affected components for spec and plan requests
 - [ ] Generated or reviewed a specification before implementation planning
@@ -216,6 +217,7 @@ Before concluding an investigation:
 ## Tool workflow
 
 - Prefer `codegraph-codegraph_explore` for symbol relationships and repository structure.
+- Before graph discovery, check index ownership: GitNexus storage is per worktree/OS; `foreign` or missing requires `gitnexus analyze --force --index-only` in the worktree (or report the limitation). CodeGraph needs `codegraph init` per worktree. Never treat `foreign`, empty, or `UNKNOWN` results as clean.
 - Use targeted `rg`, `glob`, and file views to read only evidence files.
 - Use `git --no-pager` commands for blame and history; use `gh` for pull-request or commit context.
 - Do not scan or read the whole repository before identifying a likely entry point.
