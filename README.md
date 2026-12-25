@@ -162,8 +162,11 @@ Swagger UI:
 ```powershell
 $key = [Environment]::GetEnvironmentVariable('OPENCODE_API_KEY','User')
 $env:OPENAI_API_KEY = $key
-npx e2e run tests/crewai-sdlc-journey.e2e.ts --video on
+npm run test:e2e:live
 ```
+
+`npm run test:e2e` excludes the `live_sdlc` tag so the default E2E run stays deterministic
+and does not spend model credits.
 
 The CLI LLM factory reads `OPENCODE_API_KEY` and uses the Go OpenAI-compatible endpoint,
 defaulting to the non-reasoning `deepseek-v4.1-flash` model; the browser agent uses the

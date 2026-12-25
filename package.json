@@ -16,7 +16,8 @@
     "zod": "^4.1.8"
   },
   "scripts": {
-    "test:e2e": "e2e run",
+    "test:e2e": "e2e run --exclude-tag live_sdlc",
+    "test:e2e:live": "e2e run tests/crewai-sdlc-journey.e2e.ts --video on",
     "report:allure": "allure generate allure-results --clean -o allure-report",
     "verify:journey": "npm run test:e2e && npm run report:allure"
   }
