@@ -7,6 +7,7 @@ A personal software-delivery workspace that combines CrewAI, Copilot custom skil
 - [GitHub repository](https://github.com/jeff-gitcode/crewai-demo)
 - [GitHub Kanban project](https://github.com/users/jeff-gitcode/projects/2)
 - [Documentation](docs/)
+- [Journey GIF](docs/media/crewai-sdlc-journey.gif)
 - [Journey video](docs/media/crewai-sdlc-journey.mp4)
 - [Allure report screenshot](docs/media/allure-report.png)
 - [Jeff project skills](.github/skills/)
@@ -145,10 +146,12 @@ Cloud deployment and infrastructure mutation require explicit authorization. Inf
 The recorded live CrewAI SDLC journey (5m 09s) shows the real Flow through both human
 approval gates, validation and bounded repair, code review, completion, and the generated
 Todo API's Swagger UI. The checked-in recording is narrated with burned-in explanatory
-subtitles (36 cues) and voiceover:
+subtitles (36 cues) and voiceover; the GIF below is a 640×360, 2 fps preview of the full
+journey:
 
-<video controls width="100%" src="docs/media/crewai-sdlc-journey.mp4"></video>
+![CrewAI SDLC journey](docs/media/crewai-sdlc-journey.gif)
 
+- [Journey GIF preview](docs/media/crewai-sdlc-journey.gif)
 - [Narrated video with burned-in subtitles and voice](docs/media/crewai-sdlc-journey.mp4)
 - [Captioned video with soft `mov_text` subtitles](docs/media/crewai-sdlc-journey-captioned.mp4)
 - [WebVTT subtitles](docs/media/crewai-sdlc-journey.vtt)
@@ -231,7 +234,7 @@ The `docs/` directory contains:
 | `code-sdlc.md` | Full software-discovery and software-architect platform vision |
 | `todo-api-sdlc-flow.md` | Reduced implementation lifecycle for a Python Todo API |
 | `poc-operator-user-journey.md` | Operator-focused architecture, runbook, and verification journey |
-| `media/` | Recorded journey video (narrated + captioned), WebVTT subtitles, and Allure report screenshot |
+| `media/` | Recorded journey GIF preview, narrated + captioned videos, WebVTT subtitles, and Allure report screenshot |
 | `plans/` | E2E, video, captions, and testing design plans |
 | `experience.md` | Lessons learned from skill generation and GitHub Projects setup |
 
