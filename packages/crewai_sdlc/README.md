@@ -8,6 +8,9 @@ persistence, evidence, and optional Langfuse tracing.
 The import package name remains `crewai_sdlc_poc` for backward compatibility. The
 distribution name is `crewai-sdlc-poc` and the CLI entry point is `crewai-sdlc`.
 
+Full usage instructions, CLI reference, profile contract, sandbox rules, and troubleshooting
+are in the [CrewAI SDLC User Guide](../../docs/crewai-sdlc-user-guide.md).
+
 ## Install
 
 From this repository:
@@ -119,8 +122,10 @@ register_profile(MyServiceProfile())
 ```
 
 Then run with `--profile my-service`, `SDLC_PROFILE=my-service`, or `.sdlc.toml`.
-Custom profiles are registered in-process; a future phase can add profile module loading via
-entry points or `--profile-module`.
+Custom profiles are registered in-process: add them under
+`src/crewai_sdlc_poc/profiles/` and register in `profiles/__init__.py`, or call
+`crewai_sdlc_poc.cli.main([...])` from a wrapper that registers the profile. Loading profile
+modules via `--profile-module` or entry points is a future extension.
 
 ### Profile contract
 
