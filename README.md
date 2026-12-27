@@ -50,6 +50,8 @@ The demo does not require credentials, network access, or an LLM. It is a local 
 
 The CrewAI AI-Native SDLC POC lives in the git-ignored worktree `.worktrees/crewai-sdlc-poc/crewai_sdlc_poc` on branch `feature/langfuse-local`. It is a Python package (`crewai-sdlc-poc` 0.1.0) built with `crewai==1.15.54`, Pydantic 2, FastAPI, Langfuse, OpenInference instrumentation, and OpenTelemetry.
 
+The reusable core is now extracted at [`packages/crewai_sdlc/`](packages/crewai_sdlc/) with a `crewai-sdlc` console entry point and a `ProjectProfile` boundary: the generic Flow/state/eval engine is shared, while the built-in `fastapi` profile owns prompts, design validation, validation checks, readiness probe, allowlist, and app directory. Select a profile with `--profile <name>`, `SDLC_PROFILE`, or `.sdlc.toml`; see [`packages/crewai_sdlc/README.md`](packages/crewai_sdlc/README.md) for custom profiles.
+
 Set up the POC package from the worktree root:
 
 ```sh
@@ -320,6 +322,7 @@ The image is based on `python:3.13-slim` and contains FastAPI, httpx, pytest, Ru
 |---|---|
 | `demo/` | Runnable FastAPI Todo API demo (`app/`, `tests/`, `README.md`, `pyproject.toml`, `uv.lock`) |
 | `docs/` | Architecture, discovery, specs, plans, SDLC checkpoint/review, demo guide, and methodology docs |
+| `packages/crewai_sdlc/` | Reusable CrewAI SDLC core package with `ProjectProfile` boundary and `crewai-sdlc` CLI |
 | `.github/skills/` | Repository-owned Jeff skills (11 skills) |
 | `.github/external-skills/` | Vendored Anthropic Agent Skills examples |
 | `.claude/skills/` | GitNexus workflow skills |

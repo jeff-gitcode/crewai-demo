@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "crewai-sdlc-poc"
+version = "0.1.0"
+description = "CrewAI AI-native software delivery POC"
+requires-python = ">=3.10"
+dependencies = [
+    "crewai==1.15.54",
+    "pydantic>=2,<3",
+    "fastapi",
+    "python-dotenv",
+    "langfuse>=4,<5",
+    "openinference-instrumentation-crewai",
+    "opentelemetry-sdk",
+    "opentelemetry-exporter-otlp-proto-http",
+]
+
+[project.scripts]
+crewai-sdlc = "crewai_sdlc_poc.cli:main"
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "httpx",
+    "ruff",
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["crewai_sdlc_poc*"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--basetemp=.pytest-tmp -m 'not e2e'"
+markers = [
+    "live_crewai: requires CREWAI_LIVE_TEST=true and provider credentials",
+    "e2e: subprocess-level end-to-end workflow tests (run with -m e2e)",
+]
