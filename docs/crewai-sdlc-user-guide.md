@@ -469,6 +469,7 @@ credential before running tests marked `live_crewai`.
 ## 15. Related docs
 
 - [Reusable package README](../packages/crewai_sdlc/README.md)
+- [Install and setup prompt](prompts/crewai-sdlc-setup-prompt.md)
 - [Architecture and detailed design](architecture.md)
 - [POC discovery](discovery/crewai-sdlc-poc-discovery.md)
 - [Current-state spec](specs/crewai-sdlc-poc-current-state.md)

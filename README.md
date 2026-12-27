@@ -445,6 +445,7 @@ The `docs/` directory contains:
 |---|---|
 | `architecture.md` | System architecture and detailed design of the CrewAI SDLC POC |
 | `crewai-sdlc-user-guide.md` | User guide for installing and running the reusable CrewAI SDLC core |
+| `prompts/crewai-sdlc-setup-prompt.md` | Copy-paste agent prompt for installing and verifying the reusable core |
 | `demo/crewai-sdlc-poc-demo.md` | Demo guide and walkthrough |
 | `discovery/crewai-sdlc-poc-discovery.md` | Repository discovery report for the POC |
 | `specs/crewai-sdlc-poc-current-state.md` | POC current-state specification |
